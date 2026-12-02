@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 
-engine = create_engine(os.getenv("DATABASE_URL", "mysql+pymysql://library:library_demo@127.0.0.1:3307/library?charset=utf8mb4"), pool_pre_ping=True)
+engine = create_engine(os.getenv("DATABASE_URL", "mysql+pymysql://library:library_demo@127.0.0.1:3308/library?charset=utf8mb4"), pool_pre_ping=True)
 SECRET = os.getenv("SESSION_SECRET") or secrets.token_hex(32)
 
 def hash_password(password, salt=None):

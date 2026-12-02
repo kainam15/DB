@@ -4,7 +4,8 @@
 
 - 校园图书借阅管理系统（数据库课程项目），独立 Git 仓库。
 - 前端：Vue 3 + Vite（`frontend/`）。后端：FastAPI + SQLAlchemy（`backend/`）。数据库：MySQL 8.0（`database/`）。
-- Windows 本地开发，支持 Docker Compose。快速启动见 `README.md`，详细运行方式以 `docs/development.md` 为准，测试见 `docs/testing.md`，数据库设计以 `docs/design.md` 和实际 SQL 为准。
+- Windows 原生本地开发，使用项目独立的 MySQL 8.0 数据目录（`.local/`），不使用 Docker。快速启动见 `README.md`，详细运行方式以 `docs/development.md` 为准，测试见 `docs/testing.md`，数据库设计以 `docs/design.md` 和实际 SQL 为准。
+
 ## 开发规范
 
 - 修改前检查 `git status`、相关源码和配置，保留用户已有的修改，不擅自覆盖或回滚。

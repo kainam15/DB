@@ -4,11 +4,14 @@
 
 ## 快速启动
 
-启动 Docker Desktop，在项目根目录执行：
+安装 Python 3.11、Node.js 和 MySQL 8.0（Windows），在项目根目录执行：
 
-```bash
-docker compose up -d --build
+```bat
+setup.cmd
+start.cmd
 ```
+
+首次安装运行 `setup.cmd`，以后只需 `start.cmd`；按 Ctrl+C 停止。
 
 - [系统首页](http://localhost:3000)
 - [API 接口文档](http://localhost:8000/docs)
