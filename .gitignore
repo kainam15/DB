@@ -1,0 +1,13 @@
+# Generated files and local environments
+*.exe
+__pycache__/
+*.pyc
+.vscode/
+.venv/
+venv/
+build/
+node_modules/
+dist/
+.env
+.pytest_cache/
+*.log

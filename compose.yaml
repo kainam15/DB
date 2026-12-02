@@ -1,0 +1,39 @@
+name: campus-library
+services:
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: root_demo_local
+      MYSQL_DATABASE: library
+      MYSQL_USER: library
+      MYSQL_PASSWORD: library_demo
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - library_data:/var/lib/mysql
+      - ./database:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysql -ulibrary -plibrary_demo library -e 'SELECT COUNT(*) FROM borrowing_rules' >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: mysql+pymysql://library:library_demo@db:3306/library?charset=utf8mb4
+      DEMO_SEED: "1"
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+  frontend:
+    build: ./frontend
+    environment:
+      API_TARGET: http://backend:8000
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:3000:3000"
+volumes:
+  library_data:
