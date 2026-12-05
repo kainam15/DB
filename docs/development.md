@@ -4,13 +4,13 @@
 
 使用 Python 3.11、Node.js 和 MySQL Server 8.0.26 或更高的 8.0 版本。项目以 MySQL 8.0.46 验证。若 MySQL 的 `bin` 不在 `PATH` 中且采用自定义安装位置，设置 `MYSQL_BIN`。首次运行 `setup.cmd` 安装依赖，日常运行 `start.cmd`。
 
-| 入口 | 默认地址或使用方式 |
-| --- | --- |
-| 网页 | [http://localhost:3000](http://localhost:3000) |
-| OpenAPI | [http://localhost:8000/docs](http://localhost:8000/docs) |
-| MySQL | `127.0.0.1:3308/library`，项目数据目录 `.local/mysql` |
-| 网页演示账号 | 管理员 `admin`，读者 `student` 和 `student2`，初始密码 `demo1234` |
-| 数据库实验账号 | `library`，本地默认密码 `library_demo` |
+| 入口           | 默认地址或使用方式                                                |
+|----------------|-------------------------------------------------------------------|
+| 网页           | [http://localhost:3000](http://localhost:3000)                    |
+| OpenAPI        | [http://localhost:8000/docs](http://localhost:8000/docs)          |
+| MySQL          | `127.0.0.1:3308/library`，项目数据目录 `.local/mysql`             |
+| 网页演示账号   | 管理员 `admin`，读者 `student` 和 `student2`，初始密码 `demo1234` |
+| 数据库实验账号 | `library`，本地默认密码 `library_demo`                            |
 
 `start.cmd --db-port 3318 --backend-port 8010 --frontend-port 3010` 可指定端口。应用进程只监听回环地址。按 Ctrl+C 停止启动脚本管理的 Vite、Uvicorn 和独立 MySQL。
 
@@ -32,15 +32,15 @@ $env:SESSION_SECRET = .venv\Scripts\python.exe -c "import secrets; print(secrets
 
 按 [.env.example](../.env.example) 的示例在当前 PowerShell 或 cmd 会话设置环境变量。启动脚本读取进程环境。
 
-| 环境变量 | 用途 |
-| --- | --- |
-| `MYSQL_BIN`、`LIBRARY_DB_PORT` | MySQL 工具目录和默认端口 |
-| `DEMO_SEED` | `1` 初始化演示书目并补齐缺失的演示账号。设 `0` 可用空书目启动并保留已导入的账户 |
-| `DEMO_PASSWORD` | 首次创建缺失演示账号时使用，默认 `demo1234` |
-| `LIBRARY_ADMIN_USERNAME`、`LIBRARY_ADMIN_PASSWORD`、`LIBRARY_ADMIN_NAME` | 指定首次创建的管理员，密码 8–128 字符，姓名可选。已有管理员保留原密码 |
-| `LIBRARY_LAB_PASSWORD` | 首次创建实验账号时使用，旧实验账号密码沿用 |
-| `DATABASE_URL`、`SESSION_SECRET` | 单独运行后端时可指定连接。设置固定会话密钥可跨后端进程重启保留登录会话 |
-| `API_TARGET`、`VITE_SHOW_DEMO` | 手动运行前端时的代理目标，以及是否显示默认演示账号提示 |
+| 环境变量                                                                 | 用途                                                                            |
+|--------------------------------------------------------------------------|---------------------------------------------------------------------------------|
+| `MYSQL_BIN`、`LIBRARY_DB_PORT`                                           | MySQL 工具目录和默认端口                                                        |
+| `DEMO_SEED`                                                              | `1` 初始化演示书目并补齐缺失的演示账号。设 `0` 可用空书目启动并保留已导入的账户 |
+| `DEMO_PASSWORD`                                                          | 首次创建缺失演示账号时使用，默认 `demo1234`                                     |
+| `LIBRARY_ADMIN_USERNAME`、`LIBRARY_ADMIN_PASSWORD`、`LIBRARY_ADMIN_NAME` | 指定首次创建的管理员，密码 8–128 字符，姓名可选。已有管理员保留原密码           |
+| `LIBRARY_LAB_PASSWORD`                                                   | 首次创建实验账号时使用，旧实验账号密码沿用                                      |
+| `DATABASE_URL`、`SESSION_SECRET`                                         | 单独运行后端时可指定连接。设置固定会话密钥可跨后端进程重启保留登录会话          |
+| `API_TARGET`、`VITE_SHOW_DEMO`                                           | 手动运行前端时的代理目标，以及是否显示默认演示账号提示                          |
 
 建立无演示账号的新库时，可以在首启前设置以下变量，并为 `LIBRARY_ADMIN_PASSWORD` 提供自己的密码。真实密码和会话密钥应保存在本地安全位置。
 
