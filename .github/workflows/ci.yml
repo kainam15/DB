@@ -1,0 +1,68 @@
+name: Windows CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            tests/requirements.txt
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Python dependencies
+        run: python -m pip install -r backend/requirements.txt -r tests/requirements.txt
+      - name: Build Vue frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build
+      - name: Prepare MySQL 8.0.46
+        run: |
+          $mysqlZip = Join-Path $env:RUNNER_TEMP 'mysql-8.0.46-winx64.zip'
+          curl.exe --fail --location --retry 3 --silent --show-error 'https://cdn.mysql.com/Downloads/MySQL-8.0/mysql-8.0.46-winx64.zip' --output $mysqlZip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-FileHash -LiteralPath $mysqlZip).Hash -ne '28E9EDA019D88EFF4478D811EA2110B83F02A3966BE157FE91CC55DEF3AB0D4D') { throw 'MySQL archive checksum mismatch' }
+          tar.exe -xf $mysqlZip -C $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "MYSQL_BIN=$(Join-Path $env:RUNNER_TEMP 'mysql-8.0.46-winx64\bin')" >> $env:GITHUB_ENV
+      - name: Prepare ODBC and JDBC drivers
+        run: |
+          $odbc = Join-Path $env:RUNNER_TEMP 'mysql-connector-odbc-26.7.1-winx64.msi'
+          $jdbc = Join-Path $env:RUNNER_TEMP 'mysql-connector-j-8.4.0.jar'
+          curl.exe --fail --location --retry 3 --silent --show-error 'https://cdn.mysql.com/archives/mysql-connector-odbc-26.7/mysql-connector-odbc-26.7.1-winx64.msi' --output $odbc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          curl.exe --fail --location --retry 3 --silent --show-error 'https://repo.maven.apache.org/maven2/com/mysql/mysql-connector-j/8.4.0/mysql-connector-j-8.4.0.jar' --output $jdbc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-FileHash -LiteralPath $odbc).Hash -ne 'AB63653C7FF4BE296B22C412D2FB28D0408E9DBDFC80A6B627EC7146934E30F0') { throw 'ODBC installer checksum mismatch' }
+          if ((Get-FileHash -LiteralPath $jdbc).Hash -ne 'D77962877D010777CFF997015DA90EE689F0F4BB76848340E1488F2B83332AF5') { throw 'JDBC archive checksum mismatch' }
+          $install = Start-Process -FilePath msiexec.exe -ArgumentList @('/i', ('"' + $odbc + '"'), '/qn', '/norestart') -WindowStyle Hidden -PassThru -Wait
+          if ($install.ExitCode -notin 0, 3010) { throw "ODBC installation failed with code $($install.ExitCode)" }
+          "MYSQL_JDBC_JAR=$jdbc" >> $env:GITHUB_ENV
+      - name: Verify database, API, recovery and access drivers
+        run: python -u tests/run.py --recovery --drivers
+      - name: Verify benchmark tooling
+        run: python -u -m scripts.benchmark --rows 1000 --samples 3

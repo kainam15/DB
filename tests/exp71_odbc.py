@@ -9,8 +9,9 @@ def main():
         raise RuntimeError("MySQL Unicode ODBC driver not installed")
     def quote(s):
         return "{" + s.replace("}", "}}") + "}"
-    cs = (f"DRIVER={quote(driver)};SERVER=127.0.0.1;PORT=3308;"
-          f"DATABASE=library;UID={quote(os.getenv('DB_USER', 'library'))};"
+    cs = (f"DRIVER={quote(driver)};SERVER={quote(os.getenv('DB_HOST', '127.0.0.1'))};"
+          f"PORT={int(os.getenv('DB_PORT', '3308'))};"
+          f"DATABASE={quote(os.getenv('DB_NAME', 'library'))};UID={quote(os.getenv('DB_USER', 'library'))};"
           f"PWD={quote(os.environ['DB_PASSWORD'])};")
     c = pyodbc.connect(cs, autocommit=False, timeout=5)
     try:

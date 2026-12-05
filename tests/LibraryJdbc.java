@@ -18,7 +18,10 @@ public class LibraryJdbc {
         if (!ok) throw new SQLException("Unexpected result");
     }
     public static void main(String[] args) throws SQLException {
-        String url = "jdbc:mysql://127.0.0.1:3308/library";
+        String host = System.getenv().getOrDefault("DB_HOST", "127.0.0.1");
+        int port = Integer.parseInt(System.getenv().getOrDefault("DB_PORT", "3308"));
+        String database = System.getenv().getOrDefault("DB_NAME", "library");
+        String url = "jdbc:mysql://" + host + ":" + port + "/" + database;
         String user = System.getenv().getOrDefault("DB_USER", "library");
         String pwd = System.getenv("DB_PASSWORD");
         if (pwd == null) throw new IllegalArgumentException("Set DB_PASSWORD");

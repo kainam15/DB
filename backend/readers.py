@@ -1,0 +1,60 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import text
+
+from backend.auth import admin
+from backend.database import engine, one, rows, write
+from backend.passwords import password_hash
+from backend.schemas import ActiveStatus, Id, ReaderCreate, ReaderPassword, ReaderUpdate
+
+
+router = APIRouter(prefix="/readers")
+
+
+@router.get("")
+def readers(user=Depends(admin)):
+    with engine.connect() as conn:
+        return rows(conn, "SELECT id,username,name,is_active FROM users WHERE role='reader' ORDER BY id")
+
+
+@router.post("", status_code=201)
+def add_reader(data: ReaderCreate, user=Depends(admin)):
+    params = data.model_dump(exclude={"password"}) | {"hash": password_hash(data.password)}
+
+    def insert(conn):
+        result = conn.execute(text("INSERT INTO users(username,name,password_hash) VALUES(:username,:name,:hash)"), params)
+        return {"id": result.lastrowid}
+    return write(user["id"], insert)
+
+
+def reader_update(conn, sql, reader_id, params):
+    result = conn.execute(text(f"UPDATE users SET {sql} WHERE id=:id AND role='reader'"), params | {"id": reader_id})
+    if not result.rowcount:
+        raise HTTPException(404, "读者不存在")
+    return {"id": reader_id}
+
+
+@router.put("/{reader_id}")
+def update_reader(reader_id: Id, data: ReaderUpdate, user=Depends(admin)):
+    return write(user["id"], lambda conn: reader_update(conn, "username=:username,name=:name", reader_id, data.model_dump()))
+
+
+@router.patch("/{reader_id}/status")
+def set_reader_status(reader_id: Id, data: ActiveStatus, user=Depends(admin)):
+    def update(conn):
+        reader = one(conn, "SELECT is_active FROM users WHERE id=:id AND role='reader' FOR UPDATE", {"id": reader_id})
+        if reader is None:
+            raise HTTPException(404, "读者不存在")
+        if reader["is_active"] == data.is_active:
+            return {"id": reader_id}
+        if not data.is_active and one(conn, "SELECT id FROM reservations WHERE user_id=:id AND status='waiting' LIMIT 1",
+                                      {"id": reader_id}):
+            raise HTTPException(409, "请先处理该读者的待处理预约")
+        return reader_update(conn, "is_active=:active,auth_version=auth_version+1", reader_id, {"active": data.is_active})
+    return write(user["id"], update)
+
+
+@router.put("/{reader_id}/password")
+def reset_reader_password(reader_id: Id, data: ReaderPassword, user=Depends(admin)):
+    value = password_hash(data.password)
+    return write(user["id"], lambda conn: reader_update(conn, "password_hash=:hash,auth_version=auth_version+1",
+                                                        reader_id, {"hash": value}))

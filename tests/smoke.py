@@ -1,12 +1,12 @@
 """Run against a disposable demo database; creates a uniquely named book and copies."""
 import json
-import time
+import os
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
-BASE = "http://127.0.0.1:8000/api"
+BASE = os.getenv("LIBRARY_TEST_BASE", "http://127.0.0.1:8000/api")
 def call(path, method="GET", data=None, token=None, expected=200):
     headers={"Content-Type":"application/json"}
     if token:
@@ -23,9 +23,10 @@ def call(path, method="GET", data=None, token=None, expected=200):
 def main():
     call("/health")
     call("/books",expected=401)
-    a=call("/login","POST",{"username":"admin","password":"demo1234"})["token"]
-    s=call("/login","POST",{"username":"student","password":"demo1234"})
-    s2=call("/login","POST",{"username":"student2","password":"demo1234"})
+    password = os.getenv("DEMO_PASSWORD", "demo1234")
+    a=call("/login","POST",{"username":"admin","password":password})["token"]
+    s=call("/login","POST",{"username":"student","password":password})
+    s2=call("/login","POST",{"username":"student2","password":password})
     call("/readers",token=s["token"],expected=403)
     call("/login","POST",{"username":"admin","password":"wrong"},expected=401)
     suffix=uuid.uuid4().hex[:10]
