@@ -11,6 +11,7 @@ import ReservationsPage from './pages/ReservationsPage.vue'
 import RulesPage from './pages/RulesPage.vue'
 import StatsPage from './pages/StatsPage.vue'
 
+// 根组件维护登录状态、当前菜单和共享 API；各业务页面通过 props 接收它们。
 const sessionKey = 'campus-library-session'
 const session = ref(readSession())
 const sessionMessage = ref('')
@@ -20,6 +21,7 @@ const api = createApi(() => session.value?.token, () => {
   sessionMessage.value = '登录状态已失效，请重新登录'
   setSession(null)
 })
+// 菜单名称与页面组件的对应表；管理员和读者显示不同的菜单。
 const pages = {
   books: ['图书检索', BooksPage],
   loans: ['借阅记录', LoansPage],
@@ -33,6 +35,7 @@ const pages = {
 }
 const menu = computed(() => isAdmin.value ? Object.keys(pages) : ['books', 'loans', 'reservations'])
 
+// 同一浏览器标签页刷新时，从 sessionStorage 恢复登录状态。
 function readSession() {
   try {
     const value = JSON.parse(sessionStorage.getItem(sessionKey))

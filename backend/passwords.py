@@ -1,3 +1,4 @@
+# 密码工具：使用带随机盐的 PBKDF2 哈希保存密码，并验证登录输入。
 import hashlib
 import hmac
 import secrets

@@ -1,3 +1,4 @@
+# 认证模块：签发登录令牌，检查请求身份和管理员权限。
 import hmac
 import os
 import secrets
@@ -15,10 +16,12 @@ router = APIRouter()
 SECRET = (os.getenv("SESSION_SECRET") or secrets.token_hex(32)).encode()
 
 
+# 使用服务端密钥签名，防止客户端篡改令牌内容。
 def sign(value):
     return hmac.new(SECRET, value.encode(), "sha256").hexdigest()
 
 
+# Depends(current_user) 在业务函数执行前验证身份；失败返回 401。
 def current_user(authorization: Annotated[str | None, Header()] = None):
     try:
         if not authorization or not authorization.startswith("Bearer "):
@@ -40,12 +43,14 @@ def current_user(authorization: Annotated[str | None, Header()] = None):
     raise HTTPException(401, "请先登录")
 
 
+# 管理员依赖：已登录但角色不符时返回 403。
 def admin(user=Depends(current_user)):
     if user["role"] != "admin":
         raise HTTPException(403, "仅管理员可执行此操作")
     return user
 
 
+# 登录：查询启用的账号、验证密码，签发有效期为 8 小时的令牌。
 @router.post("/login")
 def login(data: Login):
     with engine.connect() as conn:

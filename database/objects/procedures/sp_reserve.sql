@@ -44,6 +44,7 @@ BEGIN
     IF v_existing IS NOT NULL THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'reservation_exists';
     END IF;
+    -- 插入一条待处理预约；排队顺序使用预约编号，不提前占用某一本单册。
     INSERT INTO reservations (user_id, book_id)
     VALUES (p_user, p_book);
     SET v_id = LAST_INSERT_ID();

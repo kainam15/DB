@@ -1,3 +1,4 @@
+# 书目模块：图书检索、增删改、上下架；书目与实体单册分开管理。
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -13,6 +14,7 @@ router = APIRouter(prefix="/books")
 SearchMode = Literal["contains", "prefix", "isbn", "fulltext"]
 
 
+# 先找符合条件的书目，再统计每本书的馆藏及可借数量。
 @router.get("", name="books")
 def list_books(q: SearchTerm = "", match: SearchMode = "contains",
                limit: int | None = Query(None, ge=1, le=200), offset: int = Query(0, ge=0, le=2000000),
@@ -52,6 +54,7 @@ def list_books(q: SearchTerm = "", match: SearchMode = "contains",
     return {"items": items, "total": total, "page": page, "size": size}
 
 
+# 新增书目不自动新增实体单册；单册由 copies.py 管理。
 @router.post("", status_code=201, name="add_book")
 def create_book(data: Book, user=Depends(admin)):
     def insert(conn):
@@ -63,6 +66,7 @@ def create_book(data: Book, user=Depends(admin)):
     return write(user["id"], insert)
 
 
+# FOR UPDATE 锁定书目行，供同一事务中的修改操作使用。
 def lock_book(conn, book_id):
     book = one(conn, """
         SELECT id, is_active
@@ -107,6 +111,7 @@ def set_book_status(book_id: Id, data: ActiveStatus, user=Depends(admin)):
     return write(user["id"], update)
 
 
+# 删除仍受数据库外键约束，不能随意删除已被引用的记录。
 @router.delete("/{book_id}")
 def delete_book(book_id: Id, user=Depends(admin)):
     def delete(conn):

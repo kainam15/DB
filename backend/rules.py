@@ -1,3 +1,4 @@
+# 借阅规则：读取和修改 borrowing_rules 表中的唯一规则记录（id=1）。
 from fastapi import APIRouter, Depends
 from sqlalchemy import text
 
@@ -20,6 +21,7 @@ def get_borrowing_rules(user=Depends(current_user)):
         return one(conn, SELECT_RULES)
 
 
+# 仅管理员可修改；COALESCE 在未传续借次数时保留原值。
 @router.put("", name="update_rules")
 def update_borrowing_rules(data: Rules, user=Depends(admin)):
     def update(conn):

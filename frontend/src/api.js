@@ -1,7 +1,9 @@
+// 公共请求模块：统一添加 /api 前缀、认证令牌并解析 JSON 与错误响应。
 import { reactive } from 'vue'
 
 export const DEFAULT_PAGE_SIZE = 20
 
+// App.vue 注入令牌与登录失效回调，页面通过 props.api 发起请求。
 export function createApi(getToken, onUnauthorized) {
   return async (path, method = 'GET', body) => {
     const token = getToken()
@@ -27,6 +29,7 @@ export function createApi(getToken, onUnauthorized) {
   }
 }
 
+// 管理加载、成功与错误状态；请求执行期间避免重复提交。
 export function useRequest() {
   const state = reactive({ loading: false, error: '', notice: '' })
   async function run(operation, notice = '') {
@@ -44,6 +47,7 @@ export function useRequest() {
   return { state, run }
 }
 
+// 把非空筛选条件转换为 URL 查询参数。
 export function query(params) {
   const values = Object.entries(params).filter(([, value]) => value !== '' && value != null)
   return new URLSearchParams(values).toString()

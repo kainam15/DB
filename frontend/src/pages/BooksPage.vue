@@ -16,6 +16,7 @@ const mode = ref('contains')
 const pageSize = 30
 let committedSearch = { q: '', match: 'contains' }
 
+// 多查一条记录来判断是否还有下一页；实际展示最多 pageSize 条。
 function load(target = 1, search = committedSearch) {
   return run(async () => {
     const records = await props.api(`/books?${query({ ...search, limit: pageSize + 1, offset: (target - 1) * pageSize })}`)
@@ -26,6 +27,7 @@ function load(target = 1, search = committedSearch) {
   })
 }
 
+// 按书目 id 创建预约，后端负责检查业务规则。
 function reserve(book) {
   return run(() => props.api('/reservations', 'POST', { book_id: book.id }), `已预约《${book.title}》`)
 }

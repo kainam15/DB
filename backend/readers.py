@@ -1,3 +1,4 @@
+# 读者管理：管理员创建、编辑、启停读者以及重置密码。
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
 
@@ -23,6 +24,7 @@ def list_readers(user=Depends(admin)):
 
 @router.post("", status_code=201, name="add_reader")
 def create_reader(data: ReaderCreate, user=Depends(admin)):
+    # 明文密码不直接入库，先生成哈希，再组成 INSERT 参数。
     params = data.model_dump(exclude={"password"}) | {"hash": password_hash(data.password)}
 
     def insert(conn):
@@ -34,6 +36,7 @@ def create_reader(data: ReaderCreate, user=Depends(admin)):
     return write(user["id"], insert)
 
 
+# 复用读者更新 SQL；字段表达式由内部调用方固定提供，用户数据走参数绑定。
 def update_reader_fields(conn, assignments, reader_id, params):
     result = conn.execute(text(f"UPDATE users\nSET {assignments}\nWHERE id = :id AND role = 'reader'"),
                           params | {"id": reader_id})
@@ -74,6 +77,7 @@ def set_reader_status(reader_id: Id, data: ActiveStatus, user=Depends(admin)):
     return write(user["id"], update)
 
 
+# 重置密码并递增认证版本，使旧登录令牌立即失效。
 @router.put("/{reader_id}/password")
 def reset_reader_password(reader_id: Id, data: ReaderPassword, user=Depends(admin)):
     value = password_hash(data.password)

@@ -1,3 +1,4 @@
+# 后端入口：创建 FastAPI 应用、注册错误处理器，并统一挂载各业务模块。
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from sqlalchemy import text
@@ -13,6 +14,7 @@ app.add_exception_handler(RequestValidationError, validation_error)
 app.add_exception_handler(DBAPIError, database_error)
 
 
+# 健康检查：实际执行一次 SQL，确认 API 与 MySQL 都可用。
 @app.get("/api/health")
 def health():
     with engine.connect() as conn:

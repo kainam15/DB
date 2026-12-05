@@ -17,6 +17,43 @@
 | 流通统计 | [StatsPage.vue](../frontend/src/pages/StatsPage.vue) | [reports.py](../backend/reports.py) 的 `get_circulation_statistics`，`GET /stats` | `v_loan_details`、`v_copy_status` | [reports](../tests/api_checks/reports.py) |
 | 审计 | [AuditPage.vue](../frontend/src/pages/AuditPage.vue) | [reports.py](../backend/reports.py) 的 `list_audit_logs`、[database.py](../backend/database.py) 的 `actor_context` | [audit_logs](../database/objects/tables/audit_logs.sql)、[sp_log_change](../database/objects/procedures/sp_log_change.sql)、[触发器](../database/objects/README.md#触发器) | `reports`、`readers`、`transactions` |
 
+## 第一次阅读：先跑通一条业务链
+
+不用从每个 import 开始读。先按下面顺序理解页面、接口、SQL 和返回值，再查上面的功能地图。
+
+1. [App.vue](../frontend/src/App.vue)：菜单决定显示哪个页面，登录信息与 API 由根组件传给各页面。
+2. [api.js](../frontend/src/api.js)：将页面传入的路径加上 /api 前缀，附上登录令牌，通过 fetch 发送 HTTP 请求。
+3. [app.py](../backend/app.py)：将各模块的 router 挂载到 /api 下。每个 @router.get/post/put/patch/delete 对应一个 HTTP 方法与路径。
+4. [auth.py](../backend/auth.py) 与 [schemas.py](../backend/schemas.py)：分别负责身份权限检查和请求数据校验。Depends 是 FastAPI 的依赖注入，data.model_dump() 将模型转换为字典。5. [database.py](../backend/database.py)：engine 是连接池入口；rows 返回多行字典列表，one 返回第一行或 None。SQL 中 :id 等是绑定参数。write 管理普通写入事务与审计上下文；call_procedure 调用自行管理事务的存储过程，并将业务错误映射为 HTTP 响应。
+6. [database/objects](../database/objects/README.md)：表保存实际数据，视图封装查询和动态状态，函数计算逾期天数，过程执行业务规则，触发器自动记录审计信息。
+
+### 示例：点击「办理借书」
+
+| 顺序 | 在哪里找 | 发生什么 |
+| --- | --- | --- |
+| 1 | [LoansPage.vue](../frontend/src/pages/LoansPage.vue) 的 lend | 将表单中的 user_id、copy_id 作为请求体 |
+| 2 | [api.js](../frontend/src/api.js) 的 createApi | POST /api/loans，附上登录令牌 |
+| 3 | [loans.py](../backend/loans.py) 的 borrow_copy | 校验 Borrow 模型和管理员身份，调用 sp_borrow |
+| 4 | [sp_borrow.sql](../database/objects/procedures/sp_borrow.sql) | 锁定相关记录，检查读者、馆藏、额度和预约队首，插入 loans 并兑现预约 |
+| 5 | loans 表、审计触发器、v_copy_status 视图 | 保存借阅与审计；视图由未归还记录计算馆藏状态 |
+| 6 | LoansPage.vue | 成功后刷新馆藏和借阅列表；失败时显示错误 |
+
+注意：books 是书目，book_copies 才是实体单册；loans 对应单册，reservations 对应书目。借出时不是简单地修改一本书的 status，而是新增借阅记录，视图根据实际记录计算可借状态。
+
+### 老师要求修改时从哪里入手
+
+| 修改要求 | 首选入口 |
+| --- | --- |
+| 每人最多借几本、借期、续借次数 | 管理员借阅规则页面；当前值保存在 borrowing_rules |
+| 修改字段允许范围 | schemas.py、frontend/src/validation.js（适用的前端限制）及数据库约束 |
+| 修改续借或预约资格 | sp_renew.sql、sp_reserve.sql，必要时同步 errors.py 的错误提示 |
+| 修改列表字段、查询条件和排序 | 对应前端页面和后端 GET 路由；若字段来自视图，再检查对应视图 |
+| 修改中文按钮、菜单、样式 | 对应 Vue 页面、App.vue、style.css |
+| 修改借阅状态或逾期算法 | v_loan_details.sql、v_copy_status.sql、fn_overdue_days.sql |
+
+Python 和 Vue 保存后由开发启动器热重载。SQL 对象文件保存后不会自动更新已运行的 MySQL；功能性修改应参照下方现场更新命令。已经应用的迁移脚本不能直接修改，否则校验和可能不一致。仅修改注释无须更新数据库。
+
+
 ## 现场修改入口
 
 - 管理端调用 `GET /api/books?page=1&size=20`，响应包含 `items`、`total`、`page` 和 `size`。省略 `page` 时，接口仍用 `limit`、`offset` 并返回列表。[list_books](../backend/books.py)

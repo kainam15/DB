@@ -1,8 +1,10 @@
+# 转义 LIKE 通配符，避免用户输入的 %、_ 被当作匹配指令。
 def escape_like_pattern(value, *, prefix=False):
     escaped = value.replace("!", "!!").replace("%", "!%").replace("_", "!_")
     return f"{escaped}%" if prefix else f"%{escaped}%"
 
 
+# 四种搜索模式统一返回候选书目 id 的 SQL 和绑定参数；由 books.py 使用。
 def build_book_search_query(q, match):
     if match == "isbn":
         return "SELECT id\nFROM books\nWHERE isbn = :q", {"q": q}

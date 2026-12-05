@@ -1,3 +1,4 @@
+# 预约模块：查看预约队列、创建预约、取消预约；写操作由存储过程负责。
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -8,9 +9,11 @@ from backend.schemas import Id, Reserve
 
 
 router = APIRouter(prefix="/reservations")
+# waiting：待处理；fulfilled：借出后兑现；cancelled：已取消。
 ReservationStatus = Literal["waiting", "fulfilled", "cancelled"]
 
 
+# GET /api/reservations：管理员查看全部，读者仅查看自己的记录。
 @router.get("", name="reservations")
 def list_reservations(status: ReservationStatus | None = None, user=Depends(current_user)):
     with engine.connect() as conn:
@@ -30,6 +33,7 @@ def list_reservations(status: ReservationStatus | None = None, user=Depends(curr
         """, {"admin": user["role"] == "admin", "id": user["id"], "status": status})
 
 
+# 读者按书目预约（不是按单册）；sp_reserve 检查馆藏及重复预约。
 @router.post("", status_code=201, name="reserve")
 def create_reservation(data: Reserve, user=Depends(current_user)):
     if user["role"] != "reader":
@@ -37,6 +41,7 @@ def create_reservation(data: Reserve, user=Depends(current_user)):
     return call_procedure("CALL sp_reserve(:book, :reader)", {"book": data.book_id, "reader": user["id"]}, user["id"])
 
 
+# 将记录编号、操作者及管理员标志传给过程，由其验证归属和状态。
 @router.post("/{reservation_id}/cancel")
 def cancel_reservation(reservation_id: Id, user=Depends(current_user)):
     params = {"id": reservation_id, "actor": user["id"], "admin": user["role"] == "admin"}

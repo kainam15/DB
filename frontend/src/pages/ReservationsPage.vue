@@ -10,10 +10,12 @@ const { state, run } = useRequest()
 const reservations = ref([])
 const status = ref('waiting')
 
+// 查询预约状态和排队位置，用户可见范围由后端决定。
 async function load() {
   reservations.value = await props.api(`/reservations?${query({ status: status.value })}`)
 }
 
+// 取消成功后重新查询列表，显示数据库返回的最新状态。
 function cancel(id) {
   return run(async () => {
     await props.api(`/reservations/${id}/cancel`, 'POST')

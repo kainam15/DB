@@ -1,3 +1,4 @@
+# 报表模块：管理员查看审计日志及借阅统计，不在这里产生审计记录。
 from datetime import date, datetime, time, timedelta
 import json
 from typing import Literal
@@ -13,6 +14,7 @@ router = APIRouter()
 AuditTable = Literal["users", "categories", "books", "book_copies", "borrowing_rules", "loans", "reservations"]
 
 
+# 审计查询：按表名、操作及记录编号筛选，分页返回修改前后的快照。
 @router.get("/audit-logs", name="audit_logs")
 def list_audit_logs(table: AuditTable | None = None, action: Literal["insert", "update", "delete"] | None = None,
                     row_id: Id | None = None, page: Page = 1, size: PageSize = DEFAULT_PAGE_SIZE, user=Depends(admin)):
@@ -29,6 +31,7 @@ def list_audit_logs(table: AuditTable | None = None, action: Literal["insert", "
     return {"items": items, "total": total, "page": page, "size": size}
 
 
+# 按时间范围统计借出、逾期和热门图书，并计算当前馆藏利用率。
 @router.get("/stats", name="statistics")
 def get_circulation_statistics(start: date | None = None, end: date | None = None, user=Depends(admin)):
     with engine.connect() as conn:

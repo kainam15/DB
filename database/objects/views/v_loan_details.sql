@@ -1,6 +1,7 @@
 SET NAMES utf8mb4;
 
 CREATE OR REPLACE SQL SECURITY DEFINER VIEW v_loan_details AS
+-- 将借阅记录与读者、书目、单册连接，并动态计算状态及逾期天数。
 SELECT l.id, l.user_id, c.book_id, l.copy_id, u.name AS reader, c.barcode, b.title,
        l.borrowed_at, l.due_at, l.returned_at, l.renewal_count,
        CASE

@@ -1,3 +1,4 @@
+# 馆藏模块：管理每一本实体图书的条码、位置和流通状态。
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
 
@@ -10,6 +11,7 @@ from backend.schemas import Copy, CopyUpdate, Id, InventoryStatus
 router = APIRouter(prefix="/copies")
 
 
+# 从视图读取动态可借状态，不需要在 Python 中重复计算。
 @router.get("", name="copies")
 def list_copies(book_id: Id | None = None, user=Depends(current_user)):
     with engine.connect() as conn:
@@ -33,6 +35,7 @@ def create_copy(data: Copy, user=Depends(admin)):
     return write(user["id"], insert)
 
 
+# 更新单册信息；报废不可逆，尚未归还的单册不能报废。
 @router.put("/{copy_id}")
 def update_copy(copy_id: Id, data: CopyUpdate, user=Depends(admin)):
     def update(conn):

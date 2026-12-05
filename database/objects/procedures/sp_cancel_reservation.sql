@@ -29,6 +29,7 @@ BEGIN
     FROM books
     WHERE id = v_book
     FOR UPDATE;
+    -- 仅允许 waiting 转为 cancelled，保留预约历史和关闭时间。
     UPDATE reservations
     SET status = 'cancelled', closed_at = CURRENT_TIMESTAMP
     WHERE id = p_id AND status = 'waiting';

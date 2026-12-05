@@ -14,6 +14,7 @@ BEGIN
     DECLARE v_hold, v_hold_user INT;
     DECLARE v_loan INT;
     DECLARE v_now DATETIME;
+    -- 任何 SQL 异常均回滚本次借出；SIGNAL 的业务错误也会继续传给 Python。
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
         ROLLBACK;
@@ -78,6 +79,7 @@ BEGIN
     IF v_hold IS NOT NULL AND v_hold_user <> p_user THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'reserved_for_other';
     END IF;
+    -- 以数据库当前时间计算应还时间，插入借阅历史而不是修改馆藏为借出。
     SET v_now = CURRENT_TIMESTAMP;
     INSERT INTO loans (user_id, copy_id, borrowed_at, due_at)
     VALUES (p_user, p_copy, v_now, TIMESTAMPADD(DAY, v_days, v_now));

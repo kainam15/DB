@@ -6,6 +6,7 @@ import PageNav from '../components/PageNav.vue'
 import RequestStatus from '../components/RequestStatus.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 
+// 同一组件服务借阅记录和办理借还；circulation 控制借书表单及馆藏刷新。
 const props = defineProps({ api: Function, isAdmin: Boolean, circulation: Boolean })
 const { state, run } = useRequest()
 const result = ref({ items: [], page: 1, size: DEFAULT_PAGE_SIZE, total: 0 })
@@ -17,6 +18,7 @@ const borrow = reactive({ user_id: null, copy_id: null })
 const filters = reactive({ status: props.circulation ? 'current' : '', q: '', user_id: '', borrowed_from: '', borrowed_through: '', sort: 'id', order: 'desc' })
 let applied = { ...filters }
 
+// 查询分页记录；若当前页消失，则回到最后一页。
 async function loadLoans(page = 1, options = applied) {
   const filterQuery = target => query({ ...options, page: target, size: result.value.size })
   let data = await props.api(`/loans?${filterQuery(page)}`)
@@ -31,6 +33,7 @@ async function loadCopies() {
   copies.value = records.filter(copy => copy.status === 'available')
 }
 
+// 根据角色和页面模式并行加载记录、读者、可借馆藏和规则。
 async function initialize() {
   await Promise.all([
     loadLoans(),
@@ -41,6 +44,7 @@ async function initialize() {
   if (props.circulation && !borrow.user_id) borrow.user_id = activeReaders.value[0]?.id ?? null
 }
 
+// 借书表单提交：POST /api/loans，然后刷新馆藏与借阅记录。
 function lend() {
   return run(async () => {
     await props.api('/loans', 'POST', borrow)
@@ -49,6 +53,7 @@ function lend() {
   }, '借阅成功')
 }
 
+// 归还与续借共用请求函数，action 对应后端 return 或 renew 路由。
 function changeLoan(id, action, message) {
   return run(async () => {
     await props.api(`/loans/${id}/${action}`, 'POST')

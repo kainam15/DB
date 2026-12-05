@@ -43,6 +43,7 @@ BEGIN
     FROM loans
     WHERE id = p_loan
     FOR UPDATE;
+    -- 已归还、已逾期、读者停用、书目停用或单册不可流通时拒绝续借。
     IF v_returned IS NOT NULL OR v_due < CURRENT_TIMESTAMP OR NOT v_reader_active
        OR NOT v_book_active OR v_copy_status <> 'circulating' THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'renew_unavailable';

@@ -1,3 +1,4 @@
+# 分类模块：查询、新增、改名和删除图书分类；写操作仅限管理员。
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
 
