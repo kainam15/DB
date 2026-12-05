@@ -1,5 +1,6 @@
 """Apply the project's ordered MySQL scripts on a single maintenance connection."""
 
+from contextlib import contextmanager
 import hashlib
 import re
 from pathlib import Path
@@ -84,6 +85,18 @@ def validate_baseline(cursor):
             raise RuntimeError(f"Blank required field in {table}, id={invalid[0]}.")
 
 
+@contextmanager
+def maintenance_lock(cursor):
+    cursor.execute("SELECT GET_LOCK(CONCAT('library-migrate:', DATABASE()), 10)")
+    if cursor.fetchone()[0] != 1:
+        raise RuntimeError("Could not acquire migration lock.")
+    try:
+        yield
+    finally:
+        if cursor.connection.open:
+            cursor.execute("SELECT RELEASE_LOCK(CONCAT('library-migrate:', DATABASE()))")
+
+
 def migrate(conn, *, before_upgrade=None):
     """conn uses autocommit and is connected to the target schema as its owner."""
     paths = sorted((DATABASE / "migrations").glob("*.sql"))
@@ -93,42 +106,36 @@ def migrate(conn, *, before_upgrade=None):
         if not match or match[1] != f"{len(versions):03}":
             raise RuntimeError(f"Unexpected migration filename or sequence: {path.name}")
         versions.append((match[1], path))
-    with conn.cursor() as cur:
-        cur.execute("SELECT GET_LOCK(CONCAT('library-migrate:', DATABASE()), 10)")
-        if cur.fetchone()[0] != 1:
-            raise RuntimeError("Could not acquire migration lock.")
-        try:
-            cur.execute("""CREATE TABLE IF NOT EXISTS schema_migrations (
-                version CHAR(3) PRIMARY KEY,
-                checksum CHAR(64) NOT NULL,
-                applied_at DATETIME NULL
-            ) ENGINE=InnoDB""")
-            cur.execute("SELECT version, checksum, applied_at FROM schema_migrations ORDER BY version")
-            history = cur.fetchall()
-            if [row[0] for row in history] != [version for version, _ in versions[:len(history)]]:
-                raise RuntimeError("Migration history does not match the local version sequence.")
-            for version, path in versions:
-                source = path.read_text(encoding="utf-8")
-                checksum = hashlib.sha256(source.encode("utf-8")).hexdigest()
-                if int(version) < len(history):
-                    _, saved_checksum, applied = history[int(version)]
-                    if applied is None:
-                        raise RuntimeError(f"Migration {version} was interrupted. Inspect the schema or restore a backup.")
-                    if checksum != saved_checksum:
-                        raise RuntimeError(f"Migration {version} checksum changed.")
-                    continue
-                if version == "000":
-                    validate_baseline(cur)
-                pending = list(statements(source)) if version != "000" else []
-                if before_upgrade is not None:
-                    before_upgrade()
-                    before_upgrade = None
-                cur.execute("INSERT INTO schema_migrations(version, checksum) VALUES (%s,%s)", (version, checksum))
-                for number, statement in enumerate(pending, start=1):
-                    try:
-                        cur.execute(statement)
-                    except Exception as exc:
-                        raise RuntimeError(f"Migration {path.name}, statement {number} failed: {exc}") from exc
-                cur.execute("UPDATE schema_migrations SET applied_at=CURRENT_TIMESTAMP WHERE version=%s", (version,))
-        finally:
-            cur.execute("SELECT RELEASE_LOCK(CONCAT('library-migrate:', DATABASE()))")
+    with conn.cursor() as cur, maintenance_lock(cur):
+        cur.execute("""CREATE TABLE IF NOT EXISTS schema_migrations (
+            version CHAR(3) PRIMARY KEY,
+            checksum CHAR(64) NOT NULL,
+            applied_at DATETIME NULL
+        ) ENGINE=InnoDB""")
+        cur.execute("SELECT version, checksum, applied_at FROM schema_migrations ORDER BY version")
+        history = cur.fetchall()
+        if [row[0] for row in history] != [version for version, _ in versions[:len(history)]]:
+            raise RuntimeError("Migration history does not match the local version sequence.")
+        for version, path in versions:
+            source = path.read_text(encoding="utf-8")
+            checksum = hashlib.sha256(source.encode("utf-8")).hexdigest()
+            if int(version) < len(history):
+                _, saved_checksum, applied = history[int(version)]
+                if applied is None:
+                    raise RuntimeError(f"Migration {version} was interrupted. Inspect the schema or restore a backup.")
+                if checksum != saved_checksum:
+                    raise RuntimeError(f"Migration {version} checksum changed.")
+                continue
+            if version == "000":
+                validate_baseline(cur)
+            pending = list(statements(source)) if version != "000" else []
+            if before_upgrade is not None:
+                before_upgrade()
+                before_upgrade = None
+            cur.execute("INSERT INTO schema_migrations(version, checksum) VALUES (%s,%s)", (version, checksum))
+            for number, statement in enumerate(pending, start=1):
+                try:
+                    cur.execute(statement)
+                except Exception as exc:
+                    raise RuntimeError(f"Migration {path.name}, statement {number} failed: {exc}") from exc
+            cur.execute("UPDATE schema_migrations SET applied_at=CURRENT_TIMESTAMP WHERE version=%s", (version,))

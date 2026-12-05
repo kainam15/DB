@@ -1,0 +1,48 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import text
+
+from backend.auth import admin, current_user
+from backend.database import engine, rows, write
+from backend.schemas import Category, Id
+
+
+router = APIRouter(prefix="/categories")
+
+
+@router.get("", name="categories")
+def list_categories(user=Depends(current_user)):
+    with engine.connect() as conn:
+        return rows(conn, """
+            SELECT id, name
+            FROM categories
+            ORDER BY id
+        """)
+
+
+@router.post("", status_code=201, name="add_category")
+def create_category(data: Category, user=Depends(admin)):
+    def insert(conn):
+        result = conn.execute(text("INSERT INTO categories (name) VALUES (:name)"), data.model_dump())
+        return {"id": result.lastrowid}
+    return write(user["id"], insert)
+
+
+@router.put("/{category_id}")
+def update_category(category_id: Id, data: Category, user=Depends(admin)):
+    def update(conn):
+        result = conn.execute(text("UPDATE categories SET name = :name WHERE id = :id"),
+                              data.model_dump() | {"id": category_id})
+        if not result.rowcount:
+            raise HTTPException(404, "分类不存在")
+        return {"id": category_id}
+    return write(user["id"], update)
+
+
+@router.delete("/{category_id}")
+def delete_category(category_id: Id, user=Depends(admin)):
+    def delete(conn):
+        result = conn.execute(text("DELETE FROM categories WHERE id = :id"), {"id": category_id})
+        if not result.rowcount:
+            raise HTTPException(404, "分类不存在")
+        return {"id": category_id}
+    return write(user["id"], delete)

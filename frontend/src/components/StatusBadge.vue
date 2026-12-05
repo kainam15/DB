@@ -1,8 +1,10 @@
 <script setup>
+import { INVENTORY_STATUS_LABELS, RESERVATION_STATUS_LABELS } from '../statuses.js'
+
 defineProps({ status: { type: String, required: true } })
 const labels = {
   available: '在馆', borrowed: '借出', returned: '已归还', overdue: '逾期', inactive: '停用',
-  lost: '遗失', retired: '报废', waiting: '等待中', fulfilled: '已借出', cancelled: '已取消',
+  ...INVENTORY_STATUS_LABELS, ...RESERVATION_STATUS_LABELS,
 }
 </script>
 

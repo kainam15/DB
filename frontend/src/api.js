@@ -1,5 +1,7 @@
 import { reactive } from 'vue'
 
+export const DEFAULT_PAGE_SIZE = 20
+
 export function createApi(getToken, onUnauthorized) {
   return async (path, method = 'GET', body) => {
     const token = getToken()

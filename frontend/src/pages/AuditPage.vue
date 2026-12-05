@@ -1,12 +1,12 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
-import { displayDate, query, useRequest } from '../api.js'
+import { DEFAULT_PAGE_SIZE, displayDate, query, useRequest } from '../api.js'
 import PageNav from '../components/PageNav.vue'
 import RequestStatus from '../components/RequestStatus.vue'
 
 const props = defineProps({ api: Function })
 const { state, run } = useRequest()
-const result = ref({ page: 1, size: 20, total: 0, items: [] })
+const result = ref({ page: 1, size: DEFAULT_PAGE_SIZE, total: 0, items: [] })
 const filters = reactive({ table: '', action: '', row_id: '' })
 const tables = {
   books: '图书', book_copies: '馆藏', categories: '分类', users: '账号',

@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { displayDate, query, useRequest } from '../api.js'
+import { RESERVATION_STATUS_LABELS } from '../statuses.js'
 import RequestStatus from '../components/RequestStatus.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 
@@ -27,8 +28,8 @@ onMounted(() => run(load))
   <section :aria-busy="state.loading">
     <form class="toolbar" @submit.prevent="run(load)">
       <label>预约状态<select v-model="status">
-        <option value="">全部</option><option value="waiting">等待中</option>
-        <option value="fulfilled">已借出</option><option value="cancelled">已取消</option>
+        <option value="">全部</option>
+        <option v-for="(label, value) in RESERVATION_STATUS_LABELS" :key="value" :value="value">{{ label }}</option>
       </select></label>
       <button :disabled="state.loading">查询</button>
     </form>

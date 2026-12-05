@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { query, useRequest } from '../api.js'
+import { SEARCH_MAX_LENGTH } from '../validation.js'
 import PageNav from '../components/PageNav.vue'
 import RequestStatus from '../components/RequestStatus.vue'
 import StatusBadge from '../components/StatusBadge.vue'
@@ -35,7 +36,7 @@ onMounted(() => load())
 <template>
   <section :aria-busy="state.loading">
     <form class="toolbar" @submit.prevent="load(1, { q: keyword, match: mode })">
-      <label>关键词<input v-model="keyword" maxlength="200" placeholder="书名、作者或 ISBN"></label>
+      <label>关键词<input v-model="keyword" :maxlength="SEARCH_MAX_LENGTH" placeholder="书名、作者或 ISBN"></label>
       <label>匹配方式<select v-model="mode">
         <option value="contains">包含关键词</option>
         <option value="prefix">从开头匹配</option>

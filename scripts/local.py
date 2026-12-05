@@ -12,9 +12,10 @@ import urllib.request
 import pymysql
 
 from scripts.backup import snapshot, stamp
-from scripts.migrate import DATABASE, migrate
+from scripts.local_api import LocalApi
+from scripts.migrate import migrate
 from scripts.mysql_local import connect, free_port, import_sql, init_server, start_server, stop_server, wait_for_db
-from scripts.provision import APP_USER, bootstrap_admin, demo_password, provision_roles, seed_demo_accounts
+from scripts.provision import APP_USER, bootstrap_admin, demo_password, load_new_database, provision_roles, seed_demo_accounts
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / ".local"
@@ -30,6 +31,15 @@ def stop_tree(process):
         subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         process.wait(timeout=15)
+
+
+def backend_environment(db_port, app_password):
+    # Uvicorn 重载会创建新工作进程，整次开发启动需要沿用同一签名密钥。
+    env = dict(os.environ, DATABASE_URL=f"mysql+pymysql://{APP_USER}:{app_password}@127.0.0.1:{db_port}/library?charset=utf8mb4",
+               PYTHONUTF8="1", SESSION_SECRET=os.getenv("SESSION_SECRET") or secrets.token_hex(32))
+    for name in ("LIBRARY_ADMIN_PASSWORD", "LIBRARY_LAB_PASSWORD", "DEMO_PASSWORD"):
+        env.pop(name, None)
+    return env
 
 
 def main():
@@ -78,12 +88,7 @@ def main():
                 if args.import_sql:
                     import_sql(args.db_port, root_password, args.import_sql)
                 else:
-                    import_sql(args.db_port, root_password, DATABASE / "01-schema.sql")
-                    if demo:
-                        import_sql(args.db_port, root_password, DATABASE / "02-seed.sql")
-                    else:
-                        with connect(args.db_port, root_password, database="library") as conn, conn.cursor() as cur:
-                            cur.execute("INSERT INTO borrowing_rules(id,max_books,loan_days) VALUES (1,5,30)")
+                    load_new_database(args.db_port, root_password, demo=demo)
             if not APP_PASSWORD.exists():
                 APP_PASSWORD.write_text(secrets.token_hex(32), encoding="ascii")
             app_password = APP_PASSWORD.read_text(encoding="ascii").strip()
@@ -103,23 +108,18 @@ def main():
             print(f"Native MySQL ready: 127.0.0.1:{args.db_port}", flush=True)
             if args.init_only:
                 return
-            env = dict(os.environ, DATABASE_URL=f"mysql+pymysql://{APP_USER}:{app_password}@127.0.0.1:{args.db_port}/library?charset=utf8mb4",
-                       API_TARGET=f"http://127.0.0.1:{args.backend_port}", PYTHONUTF8="1",
-                       VITE_SHOW_DEMO="1" if demo and demo_password() == "demo1234" else "0")
-            env.pop("LIBRARY_ADMIN_PASSWORD", None)
-            env.pop("LIBRARY_LAB_PASSWORD", None)
-            env.pop("DEMO_PASSWORD", None)
-            backend = subprocess.Popen([sys.executable, "-m", "uvicorn", "backend.app:app",
-                                        "--host", "127.0.0.1", "--port", str(args.backend_port), "--reload"],
-                                       cwd=ROOT, env=env, stdout=backend_log, stderr=subprocess.STDOUT, creationflags=group)
+            env = backend_environment(args.db_port, app_password)
+            backend = LocalApi(ROOT, args.backend_port, env, backend_log)
+            frontend_env = {k: v for k, v in env.items() if k not in {"DATABASE_URL", "SESSION_SECRET"}}
+            frontend_env.update(API_TARGET=f"http://127.0.0.1:{args.backend_port}",
+                                VITE_SHOW_DEMO="1" if demo and demo_password() == "demo1234" else "0")
             frontend = subprocess.Popen(["node.exe", "node_modules/vite/bin/vite.js", "--host", "127.0.0.1",
                                          "--port", str(args.frontend_port), "--strictPort"],
-                                        cwd=ROOT / "frontend", env={k: v for k, v in env.items()
-                                            if k not in {"DATABASE_URL", "SESSION_SECRET"}}, stdout=frontend_log,
-                                        stderr=subprocess.STDOUT, creationflags=group)
+                                        cwd=ROOT / "frontend", env=frontend_env,
+                                        stdout=frontend_log, stderr=subprocess.STDOUT, creationflags=group)
             url = f"http://127.0.0.1:{args.frontend_port}"
             for _ in range(60):
-                if backend.poll() is not None or frontend.poll() is not None:
+                if backend.process.poll() is not None or frontend.poll() is not None:
                     raise RuntimeError("Application exited; inspect logs/backend.log and logs/frontend.log.")
                 try:
                     with urllib.request.urlopen(url + "/api/health", timeout=2) as response:
@@ -158,12 +158,14 @@ def main():
                 print("Local database row counts:", counts, flush=True)
                 print("Frontend, login, book API and database view checks passed.", flush=True)
                 return
-            while all(p.poll() is None for p in (db, backend, frontend)):
+            while db.poll() is None and frontend.poll() is None:
                 time.sleep(1)
-            raise RuntimeError("A project process exited. Inspect logs/.")
+                backend.refresh()
+            raise RuntimeError("MySQL or Vite exited. Inspect logs/.")
         finally:
             stop_tree(frontend)
-            stop_tree(backend)
+            if backend:
+                backend.close()
             stop_server(db, args.db_port, root_password, DATA)
 
 

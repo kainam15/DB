@@ -8,4 +8,3 @@ INSERT INTO books (isbn,title,author,publisher,category_id) VALUES
 ('9787040396638','高等数学','同济大学数学系','高等教育出版社',3);
 INSERT INTO book_copies(book_id,barcode,location) VALUES
 (1,'B001','A-01'),(1,'B002','A-01'),(2,'B003','A-02'),(3,'B004','B-01'),(4,'B005','C-01');
-INSERT INTO borrowing_rules VALUES(1,5,30);

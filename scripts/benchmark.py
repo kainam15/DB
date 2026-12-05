@@ -9,7 +9,7 @@ import platform
 import statistics
 import time
 
-from backend.search import candidate_books
+from backend.search import build_book_search_query
 from scripts.disposable_db import ROOT, isolated
 
 
@@ -44,11 +44,11 @@ def generate(cur, size):
 
 def cases(size):
     for mode in ("contains", "prefix", "fulltext"):
-        sql, bind = candidate_books("索引基准", mode)
+        sql, bind = build_book_search_query("索引基准", mode)
         yield mode, sql.replace(":q", "%(q)s"), bind, (size - 1, size)
     isbn = f"978{size:010d}"
     for mode in ("contains", "isbn"):
-        sql, bind = candidate_books(isbn, mode)
+        sql, bind = build_book_search_query(isbn, mode)
         yield f"{mode}_isbn", sql.replace(":q", "%(q)s"), bind, (size,)
     for name, index in (("single", "idx_title"), ("composite", "idx_title_author")):
         sql = f"""SELECT id FROM books FORCE INDEX ({index})

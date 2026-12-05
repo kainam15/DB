@@ -3,16 +3,26 @@
 import os
 
 from backend.passwords import password_hash
+from scripts.migrate import DATABASE
+from scripts.mysql_local import import_sql
 
 
 APP_USER = "library_app"
 LAB_USER = "library"
+RUNTIME_PROCEDURES = ("sp_borrow", "sp_return", "sp_renew", "sp_reserve", "sp_cancel_reservation")
 DEMO_USERS = (("admin", "图书管理员", "admin"), ("student", "演示读者", "reader"),
               ("student2", "第二位读者", "reader"))
 
 
 def demo_password():
     return os.getenv("DEMO_PASSWORD", "demo1234")
+
+
+def load_new_database(port, password, *, demo):
+    import_sql(port, password, DATABASE / "01-schema.sql")
+    import_sql(port, password, DATABASE / "default-rules.sql")
+    if demo:
+        import_sql(port, password, DATABASE / "02-seed.sql")
 
 
 def seed_demo_accounts(conn):
@@ -71,11 +81,15 @@ def provision_roles(conn, app_password, lab_password):
         }
         for target, privileges in grants.items():
             cur.execute(f"GRANT {privileges} ON library.{target} TO 'library_runtime'")
-        for procedure in ("sp_borrow", "sp_return", "sp_renew", "sp_reserve", "sp_cancel_reservation"):
-            cur.execute(f"GRANT EXECUTE ON PROCEDURE library.{procedure} TO 'library_runtime'")
+        for procedure in RUNTIME_PROCEDURES:
+            grant_runtime_procedure(cur, procedure)
         cur.execute("GRANT SELECT ON library.books TO 'library_lab'")
         cur.execute("GRANT CREATE TEMPORARY TABLES ON library.* TO 'library_lab'")
         cur.execute("GRANT 'library_runtime' TO 'library_app'@'localhost'")
         cur.execute("GRANT 'library_lab' TO 'library'@'localhost'")
         cur.execute("SET DEFAULT ROLE 'library_runtime' TO 'library_app'@'localhost'")
         cur.execute("SET DEFAULT ROLE 'library_lab' TO 'library'@'localhost'")
+
+
+def grant_runtime_procedure(cursor, name):
+    cursor.execute(f"GRANT EXECUTE ON PROCEDURE library.{name} TO 'library_runtime'")

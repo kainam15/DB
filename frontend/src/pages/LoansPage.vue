@@ -1,13 +1,14 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { displayDate, query, useRequest } from '../api.js'
+import { DEFAULT_PAGE_SIZE, displayDate, query, useRequest } from '../api.js'
+import { SEARCH_MAX_LENGTH } from '../validation.js'
 import PageNav from '../components/PageNav.vue'
 import RequestStatus from '../components/RequestStatus.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 
 const props = defineProps({ api: Function, isAdmin: Boolean, circulation: Boolean })
 const { state, run } = useRequest()
-const result = ref({ items: [], page: 1, size: 20, total: 0 })
+const result = ref({ items: [], page: 1, size: DEFAULT_PAGE_SIZE, total: 0 })
 const readers = ref([])
 const copies = ref([])
 const rules = ref(null)
@@ -81,7 +82,7 @@ onMounted(() => run(initialize))
       <label v-if="isAdmin">读者<select v-model="filters.user_id">
         <option value="">全部</option><option v-for="row in readers" :key="row.id" :value="row.id">{{ row.name }}</option>
       </select></label>
-      <label>关键词<input v-model="filters.q" maxlength="200" placeholder="书名、馆藏编号或读者"></label>
+      <label>关键词<input v-model="filters.q" :maxlength="SEARCH_MAX_LENGTH" placeholder="书名、馆藏编号或读者"></label>
       <label>借出日期起<input v-model="filters.borrowed_from" type="date"></label>
       <label>借出日期止<input v-model="filters.borrowed_through" type="date"></label>
       <label>排序字段<select v-model="filters.sort">

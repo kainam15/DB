@@ -1,18 +1,29 @@
-from typing import Annotated, Literal
+from enum import StrEnum
+from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints
 
 
 Id = Annotated[int, Field(gt=0, le=2147483647)]
+DEFAULT_PAGE_SIZE = 20
+Page = Annotated[int, Field(ge=1, le=100000)]
+PageSize = Annotated[int, Field(ge=1, le=100)]
+SearchTerm = Annotated[str, StringConstraints(max_length=200)]
 Name = Annotated[str, StringConstraints(min_length=1, max_length=80, pattern=r"\S")]
 Username = Annotated[str, StringConstraints(min_length=1, max_length=60, pattern=r"\S")]
-NewPassword = Annotated[str, StringConstraints(min_length=8, max_length=128)]
-InventoryStatus = Literal["circulating", "lost", "retired"]
+PASSWORD_MAX_LENGTH = 128
+NewPassword = Annotated[str, StringConstraints(min_length=8, max_length=PASSWORD_MAX_LENGTH)]
+
+
+class InventoryStatus(StrEnum):
+    CIRCULATING = "circulating"
+    LOST = "lost"
+    RETIRED = "retired"
 
 
 class Login(BaseModel):
     username: Username
-    password: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=1, max_length=PASSWORD_MAX_LENGTH)
 
 
 class Book(BaseModel):

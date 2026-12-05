@@ -25,6 +25,8 @@ start.cmd
 
 ## 项目文档
 
+- [答辩代码地图](docs/code-map.md)按操作定位前端、API、SQL 和测试。
+- [数据库对象速查](database/objects/README.md)和[数据库字典](docs/data-dictionary.md)列出当前定义、字段及约束。
 - [开发与运行指南](docs/development.md)涵盖本地运行、版本迁移、备份和恢复。
 - [数据库设计](docs/design.md)涵盖 E-R 图、关系模式、事务和范式。
 - [测试与验收](docs/testing.md)涵盖隔离验收、CI 和答辩流程。

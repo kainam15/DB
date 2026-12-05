@@ -10,6 +10,27 @@
 npm --prefix frontend run build
 ```
 
+只验证某项业务时，可重复指定 `--suite`。
+
+```powershell
+.venv\Scripts\python.exe -u tests/run.py --suite catalog
+.venv\Scripts\python.exe -u tests/run.py --suite circulation
+.venv\Scripts\python.exe -u tests/run.py --suite circulation --suite transactions
+.venv\Scripts\python.exe -u tests/run.py --suite objects
+```
+
+| 套件 | 覆盖范围 |
+| --- | --- |
+| `migration`、`access` | 旧库接管、校验和、表约束和 MySQL 角色 |
+| `objects` | 对象目录、在线替换、失败恢复、对象权限及业务数据 |
+| `transactions` | 并发、事务回滚、死锁重试和隔离级别 |
+| `smoke` | 健康检查、权限、并发借还 |
+| `catalog` | 分类、书目、馆藏、四种检索、大于 200 条的管理端分页 |
+| `readers` | 读者资料、改密、启停和旧令牌失效 |
+| `circulation` | 借出、归还、续借、预约、借阅规则及记录分页 |
+| `reports` | 审计快照、操作者和流通统计 |
+| `reload` | 修改隔离副本中的后端源码，验证新工作进程仍接受原令牌 |
+
 | 范围 | 验证内容 |
 | --- | --- |
 | 版本和数据完整性 | 接管旧版本，比较旧账号、书目、馆藏及借阅，验证重复运行和校验和异常 |
@@ -31,6 +52,13 @@ npm --prefix frontend run build
 ```powershell
 py -3.11 tests/smoke.py
 ```
+
+## 热重载验收
+
+1. 使用 `start.cmd` 启动演示实例并登录。在 `CatalogPage.vue` 中临时修改一个提示，保存后确认 Vite 更新页面且仍然登录。
+2. 临时修改 `backend/app.py` 的健康检查返回值，等待 `logs/backend.log` 出现新的服务器进程。回到原标签页发起书目请求，确认仍可查询。
+3. 整页刷新，确认同一标签页能继续访问管理员页面。退出后再刷新，应显示登录页。
+4. 恢复两处演示改动。改密及账号停用后的令牌失效已包含在 `readers` 套件。
 
 ## 答辩流程
 

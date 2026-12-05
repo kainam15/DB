@@ -11,13 +11,14 @@ import ReservationsPage from './pages/ReservationsPage.vue'
 import RulesPage from './pages/RulesPage.vue'
 import StatsPage from './pages/StatsPage.vue'
 
-const session = ref(null)
+const sessionKey = 'campus-library-session'
+const session = ref(readSession())
 const sessionMessage = ref('')
 const tab = ref('books')
 const isAdmin = computed(() => session.value?.user.role === 'admin')
 const api = createApi(() => session.value?.token, () => {
   sessionMessage.value = '登录状态已失效，请重新登录'
-  session.value = null
+  setSession(null)
 })
 const pages = {
   books: ['图书检索', BooksPage],
@@ -32,8 +33,29 @@ const pages = {
 }
 const menu = computed(() => isAdmin.value ? Object.keys(pages) : ['books', 'loans', 'reservations'])
 
-function signedIn(value) {
+function readSession() {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(sessionKey))
+    if (typeof value?.token === 'string' && typeof value.user?.name === 'string'
+        && ['admin', 'reader'].includes(value.user.role)) return value
+  } catch {
+    // 浏览器禁用存储时仍可在页面内登录。
+  }
+  return null
+}
+
+function setSession(value) {
   session.value = value
+  try {
+    if (value) sessionStorage.setItem(sessionKey, JSON.stringify(value))
+    else sessionStorage.removeItem(sessionKey)
+  } catch {
+    // 存储不可用时仍保留页面内的会话状态。
+  }
+}
+
+function signedIn(value) {
+  setSession(value)
   sessionMessage.value = ''
   tab.value = 'books'
 }
@@ -53,7 +75,7 @@ function signedIn(value) {
       <div class="account">
         {{ session.user.name }}
         <small>{{ isAdmin ? '管理员' : '读者' }}</small>
-        <button class="ghost" @click="session = null">退出登录</button>
+        <button class="ghost" @click="setSession(null)">退出登录</button>
       </div>
     </aside>
     <main>

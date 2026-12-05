@@ -7,9 +7,9 @@ import secrets
 from tempfile import TemporaryDirectory
 
 
-from scripts.migrate import DATABASE, migrate
+from scripts.migrate import migrate
 from scripts.mysql_local import connect, free_port, import_sql, init_server, start_server, stop_server, wait_for_db
-from scripts.provision import APP_USER, LAB_USER, provision_roles, seed_demo_accounts
+from scripts.provision import APP_USER, LAB_USER, load_new_database, provision_roles, seed_demo_accounts
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,12 +36,7 @@ class Instance:
         import_sql(self.port, self.password, path)
 
     def initialize(self, *, legacy=False, demo=True):
-        self.load(DATABASE / "01-schema.sql")
-        if demo:
-            self.load(DATABASE / "02-seed.sql")
-        else:
-            with self.root() as conn, conn.cursor() as cur:
-                cur.execute("INSERT INTO borrowing_rules(id,max_books,loan_days) VALUES (1,5,30)")
+        load_new_database(self.port, self.password, demo=demo)
         if not legacy:
             self.upgrade(demo=demo)
 

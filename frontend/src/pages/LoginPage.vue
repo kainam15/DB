@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useRequest } from '../api.js'
+import { PASSWORD_MAX_LENGTH, USERNAME_MAX_LENGTH } from '../validation.js'
 import RequestStatus from '../components/RequestStatus.vue'
 
 const props = defineProps({ api: { type: Function, required: true }, message: String })
@@ -23,8 +24,8 @@ function login() {
       <h1>校园图书借阅管理系统</h1>
       <p v-if="message && !state.loading && !state.error" role="status" class="muted">{{ message }}</p>
       <form @submit.prevent="login">
-        <label>用户名<input v-model="username" required maxlength="60" autocomplete="username"></label>
-        <label>密码<input v-model="password" required type="password" maxlength="128" autocomplete="current-password"></label>
+        <label>用户名<input v-model="username" required :maxlength="USERNAME_MAX_LENGTH" autocomplete="username"></label>
+        <label>密码<input v-model="password" required type="password" :maxlength="PASSWORD_MAX_LENGTH" autocomplete="current-password"></label>
         <button :disabled="state.loading">登录</button>
       </form>
       <RequestStatus :state="state" />

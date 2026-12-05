@@ -14,12 +14,18 @@ from urllib.request import urlopen
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import api_checks
-import db_checks
+import reload_checks
 import smoke
+from api_checks import catalog, circulation, readers, reports
+from db_checks import access, migrations, objects, recovery, transactions
 from scripts.disposable_db import isolated
 from scripts.mysql_local import free_port
 from scripts.provision import APP_USER
+
+
+DB_SUITES = {"access": access.privileges, "objects": objects.run, "transactions": transactions.run}
+API_SUITES = ("smoke", "catalog", "readers", "circulation", "reports")
+SUITES = ("migration", *DB_SUITES, *API_SUITES, "reload")
 
 
 @contextmanager
@@ -53,21 +59,35 @@ def api_server(instance):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--suite", action="append", choices=SUITES,
+                        help="Run only this business area; may be repeated. The default runs all suites.")
     parser.add_argument("--recovery", action="store_true", help="Verify full backup and binlog PITR on separate instances")
     parser.add_argument("--drivers", action="store_true", help="Also run the ODBC and JDBC labs using installed drivers")
     args = parser.parse_args()
+    selected = set(args.suite or SUITES)
     with isolated() as instance:
         print(f"Isolated test logs: logs/test-runs/{instance.data.parent.name}*", flush=True)
-        db_checks.legacy_upgrade(instance)
-        db_checks.privileges(instance)
-        db_checks.rollback(instance)
-        db_checks.lock_checks(instance)
-        with api_server(instance) as base:
-            smoke.BASE = base
-            smoke.main()
-            api_checks.main()
+        if "migration" in selected:
+            migrations.legacy_upgrade(instance)
+        else:
+            instance.initialize()
+        for name, suite in DB_SUITES.items():
+            if name in selected:
+                suite(instance)
+        if selected.intersection(API_SUITES):
+            with api_server(instance) as base:
+                smoke.BASE = base
+                suites = {
+                    "smoke": smoke.main, "catalog": lambda: catalog.run(instance), "readers": readers.run,
+                    "circulation": circulation.run, "reports": lambda: reports.run(instance),
+                }
+                for name, suite in suites.items():
+                    if name in selected:
+                        suite()
+        if "reload" in selected:
+            reload_checks.run(instance)
         if args.recovery:
-            db_checks.recovery(instance)
+            recovery.recovery(instance)
         if args.drivers:
             from driver_checks import run
             run(instance)
