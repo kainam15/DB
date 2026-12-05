@@ -1,6 +1,6 @@
 <script setup>
-import { onMounted, ref } from 'vue'
-import { DEFAULT_PAGE_SIZE, query, useRequest } from '../api.js'
+import { ref, watch } from 'vue'
+import { useGet, usePagedList } from '../useGet.js'
 import { SEARCH_MAX_LENGTH } from '../validation.js'
 import BookEditor from '../components/catalog/BookEditor.vue'
 import CategoryManager from '../components/catalog/CategoryManager.vue'
@@ -10,85 +10,74 @@ import RequestStatus from '../components/RequestStatus.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 
 const props = defineProps({ api: Function })
-const { state, run } = useRequest()
-const result = ref({ items: [], page: 1, total: 0, size: DEFAULT_PAGE_SIZE })
-const categories = ref([])
-const copies = ref([])
 const editingBook = ref(null)
 const selectionVersion = ref(0)
+const notice = ref('')
 const keyword = ref('')
-const appliedKeyword = ref('')
+const applied = ref({ q: '' })
+const { result, state, page, refresh } = usePagedList(props.api, '/books', applied)
+const { data: categories, state: categoryState } = useGet(props.api, '/categories', [])
 
-function newBook() {
-  editingBook.value = null
-  copies.value = []
+function search() {
+  page.value = 1
+  applied.value = { q: keyword.value.trim() }
+  refresh()
+}
+
+function selectBook(book = null) {
+  notice.value = ''
+  editingBook.value = book
   selectionVersion.value++
 }
 
-async function loadBooks(page = result.value.page, q = appliedKeyword.value) {
-  const loadPage = target => props.api(`/books?${query({ q, page: target, size: result.value.size })}`)
-  const response = await loadPage(page)
-  const lastPage = Math.max(1, Math.ceil(response.total / response.size))
-  // 删除末页最后一条后，回到仍有记录的最后一页。
-  result.value = page > lastPage ? await loadPage(lastPage) : response
-  appliedKeyword.value = q
+function closeBook(id) {
+  if (editingBook.value?.id === id) {
+    selectBook()
+    notice.value = '图书已删除'
+  }
 }
 
-async function loadCatalog() {
-  const [groupList] = await Promise.all([props.api('/categories'), loadBooks()])
-  categories.value = groupList
+function updateBookStatus(id, isActive) {
+  if (editingBook.value?.id === id) editingBook.value = { ...editingBook.value, is_active: isActive }
 }
 
-async function selectBook(book) {
-  copies.value = await props.api(`/copies?book_id=${book.id}`)
-  editingBook.value = { ...book }
-  selectionVersion.value++
-}
-
-async function reloadInventory() {
-  copies.value = await props.api(`/copies?book_id=${editingBook.value.id}`)
-  await loadBooks()
-}
-
-async function updateBookStatus(isActive) {
-  editingBook.value.is_active = isActive
-  await reloadInventory()
-}
-
-onMounted(() => run(loadCatalog))
+watch(result, value => {
+  const selected = value.items.find(row => row.id === editingBook.value?.id)
+  if (selected) editingBook.value = selected
+})
 </script>
 
 <template>
-  <section :aria-busy="state.loading">
+  <section>
     <RequestStatus :state="state" />
-    <form class="toolbar" @submit.prevent="run(() => loadBooks(1, keyword.trim()))">
+    <form class="toolbar" @submit.prevent="search">
       <label>检索书目<input v-model="keyword" :maxlength="SEARCH_MAX_LENGTH" placeholder="书名、作者或 ISBN"></label>
-      <button :disabled="state.loading">搜索</button>
-      <button type="button" class="ghost" :disabled="state.loading" @click="newBook">新建书目</button>
+      <button>搜索</button>
+      <button type="button" class="ghost" @click="selectBook()">新建书目</button>
     </form>
-    <div class="table-wrap">
+    <div class="table-wrap" :aria-busy="state.loading">
       <table>
         <thead><tr><th>书名 / ISBN</th><th>分类</th><th>在架 / 馆藏</th><th>操作</th></tr></thead>
         <tbody>
           <tr v-for="row in result.items" :key="row.id">
             <td>{{ row.title }}<small>{{ row.isbn }}</small></td><td>{{ row.category }}</td><td>{{ row.available }} / {{ row.total }}</td>
             <td class="actions"><StatusBadge v-if="!row.is_active" status="inactive" />
-              <button class="ghost" :disabled="state.loading" @click="run(() => selectBook(row))">编辑与馆藏</button></td>
+              <button class="ghost" @click="selectBook(row)">编辑与馆藏</button></td>
           </tr>
           <tr v-if="!state.loading && !result.items.length"><td colspan="4">暂无书目</td></tr>
         </tbody>
       </table>
     </div>
     <PageNav :page="result.page" :next="result.page * result.size < result.total" :busy="state.loading"
-             :total="result.total" @change="page => run(() => loadBooks(page))" />
+             :total="result.total" @change="page = $event" />
 
+    <p v-if="notice" class="notice" role="status">{{ notice }}</p>
     <div class="panels section-gap">
-      <BookEditor :key="`book-${selectionVersion}`" :api="api" :book="editingBook" :categories="categories" :busy="state.loading"
-                  :run="run" :reload="loadBooks" :update-status="updateBookStatus" @deleted="newBook" />
-      <CopyManager v-if="editingBook" :key="`copy-${selectionVersion}`" :api="api" :book-id="editingBook.id"
-                   :copies="copies" :busy="state.loading" :run="run" :reload="reloadInventory" />
+      <BookEditor :key="`book-${selectionVersion}`" :api="api" :book="editingBook" :categories="categories"
+                  @status-changed="updateBookStatus" @deleted="closeBook" />
+      <CopyManager v-if="editingBook" :key="`copy-${selectionVersion}`" :api="api" :book-id="editingBook.id" />
     </div>
 
-    <CategoryManager :api="api" :categories="categories" :busy="state.loading" :run="run" :reload="loadCatalog" />
+    <CategoryManager :api="api" :categories="categories" :list-state="categoryState" />
   </section>
 </template>

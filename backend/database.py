@@ -33,6 +33,20 @@ def one(conn, sql, params=None):
     return dict(row) if row is not None else None
 
 
+def list_rows(conn, columns, source, order, params, page, size, *, include_total=True):
+    sql = f"SELECT {columns}\n{source}\nORDER BY {order}"
+    if page is None:
+        return rows(conn, sql, params)
+    result = {"page": page, "size": size}
+    if include_total:
+        result["total"] = one(conn, f"SELECT COUNT(*) AS total\n{source}", params)["total"]
+    items = rows(conn, sql + "\nLIMIT :limit OFFSET :offset",
+                 params | {"limit": size if include_total else size + 1, "offset": (page - 1) * size})
+    if not include_total:
+        result["next"] = len(items) > size
+    return result | {"items": items[:size]}
+
+
 def retry_transaction(operation, *, attempts=3):
     for attempt in range(attempts):
         try:

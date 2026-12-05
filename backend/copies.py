@@ -1,26 +1,42 @@
 # 馆藏模块：管理每一本实体图书的条码、位置和流通状态。
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
 
 from backend.auth import admin, current_user
 from backend.books import lock_book
-from backend.database import engine, one, rows, write
-from backend.schemas import Copy, CopyUpdate, Id, InventoryStatus
+from backend.database import engine, list_rows, one, write
+from backend.schemas import DEFAULT_PAGE_SIZE, Copy, CopyUpdate, Id, InventoryStatus, Page, PageSize, SearchTerm
+from backend.search import escape_like_pattern
 
 
 router = APIRouter(prefix="/copies")
+CopyStatus = Literal["available", "borrowed", "inactive", "lost", "retired"]
 
 
 # 从视图读取动态可借状态，不需要在 Python 中重复计算。
 @router.get("", name="copies")
-def list_copies(book_id: Id | None = None, user=Depends(current_user)):
+def list_copies(book_id: Id | None = None, id: Id | None = None, status: CopyStatus | None = None,
+                q: SearchTerm = "", page: Page | None = None, size: PageSize = DEFAULT_PAGE_SIZE,
+                include_total: bool = True, user=Depends(current_user)):
+    conditions = []
+    params = {}
+    for field, value in {"book_id": book_id, "id": id, "status": status}.items():
+        if value is not None:
+            conditions.append(f"{field} = :{field}")
+            params[field] = value
+    if user["role"] != "admin":
+        conditions.append("book_active")
+    if keyword := q.strip():
+        conditions.append("(barcode LIKE :q ESCAPE '!' OR title LIKE :q ESCAPE '!')")
+        params["q"] = escape_like_pattern(keyword)
+    source = "FROM v_copy_status"
+    if conditions:
+        source += "\nWHERE " + " AND ".join(conditions)
     with engine.connect() as conn:
-        return rows(conn, """
-            SELECT id, book_id, title, barcode, location, inventory_status, status, active_loan_id
-            FROM v_copy_status
-            WHERE (:book IS NULL OR book_id = :book) AND (:is_admin OR book_active)
-            ORDER BY id
-        """, {"book": book_id, "is_admin": user["role"] == "admin"})
+        return list_rows(conn, "id, book_id, title, barcode, location, inventory_status, status, active_loan_id",
+                         source, "id", params, page, size, include_total=include_total)
 
 
 @router.post("", status_code=201, name="add_copy")

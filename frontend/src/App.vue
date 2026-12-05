@@ -48,6 +48,7 @@ function readSession() {
 }
 
 function setSession(value) {
+  api.clear()
   session.value = value
   try {
     if (value) sessionStorage.setItem(sessionKey, JSON.stringify(value))
@@ -83,7 +84,9 @@ function signedIn(value) {
     </aside>
     <main>
       <header><h1>{{ pages[tab][0] }}</h1></header>
-      <component :is="pages[tab][1]" :key="tab" :api="api" :is-admin="isAdmin" :circulation="tab === 'borrow'" />
+      <KeepAlive>
+        <component :is="pages[tab][1]" :key="tab" :api="api" :is-admin="isAdmin" :circulation="tab === 'borrow'" />
+      </KeepAlive>
     </main>
   </div>
 </template>

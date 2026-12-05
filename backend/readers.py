@@ -3,23 +3,34 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
 
 from backend.auth import admin
-from backend.database import engine, one, rows, write
+from backend.database import engine, list_rows, one, write
 from backend.passwords import password_hash
-from backend.schemas import ActiveStatus, Id, ReaderCreate, ReaderPassword, ReaderUpdate
+from backend.schemas import DEFAULT_PAGE_SIZE, ActiveStatus, Id, Page, PageSize, ReaderCreate, ReaderPassword, ReaderUpdate, SearchTerm
+from backend.search import escape_like_pattern
 
 
 router = APIRouter(prefix="/readers")
 
 
 @router.get("", name="readers")
-def list_readers(user=Depends(admin)):
+def list_readers(q: SearchTerm = "", is_active: bool | None = None, id: Id | None = None,
+                 page: Page | None = None, size: PageSize = DEFAULT_PAGE_SIZE,
+                 include_total: bool = True, user=Depends(admin)):
+    conditions = ["role = 'reader'"]
+    params = {}
+    if id is not None:
+        conditions.append("id = :id")
+        params["id"] = id
+    if is_active is not None:
+        conditions.append("is_active = :is_active")
+        params["is_active"] = is_active
+    if keyword := q.strip():
+        conditions.append("(username LIKE :q ESCAPE '!' OR name LIKE :q ESCAPE '!')")
+        params["q"] = escape_like_pattern(keyword)
+    source = "FROM users\nWHERE " + " AND ".join(conditions)
     with engine.connect() as conn:
-        return rows(conn, """
-            SELECT id, username, name, is_active
-            FROM users
-            WHERE role = 'reader'
-            ORDER BY id
-        """)
+        return list_rows(conn, "id, username, name, is_active", source, "id", params, page, size,
+                         include_total=include_total)
 
 
 @router.post("", status_code=201, name="add_reader")

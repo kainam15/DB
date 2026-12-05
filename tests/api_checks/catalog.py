@@ -30,6 +30,26 @@ def run(instance):
     copy = call("/copies", "POST", {"book_id": book, **details}, a, 201)["id"]
     call(f"/books/{book}", "DELETE", token=a, expected=409)
     call(f"/copies/{copy}", "PUT", details | {"location": "架位 B", "inventory_status": "circulating"}, a)
+    lost = call("/copies", "POST", {"book_id": book, "barcode": f"A{tag}-2", "location": "架位 C"}, a, 201)["id"]
+    call(f"/copies/{lost}", "PUT", {"barcode": f"A{tag}-2", "location": "架位 C", "inventory_status": "lost"}, a)
+    categories = call("/categories", token=s)
+    assert call("/categories?page=1&size=1", token=s) == {
+        "items": categories[:1], "total": len(categories), "page": 1, "size": 1,
+    }
+    copies = call(f"/copies?book_id={book}", token=s)
+    assert [row["id"] for row in copies] == [copy, lost]
+    assert call(f"/copies?book_id={book}&page=2&size=1", token=s) == {
+        "items": copies[1:], "total": 2, "page": 2, "size": 1,
+    }
+    assert call(f"/copies?status=available&q={tag}&page=1&size=1&include_total=false", token=s) == {
+        "items": copies[:1], "next": False, "page": 1, "size": 1,
+    }
+    assert call(f"/copies?status=lost&id={lost}", token=a) == copies[1:]
+    call("/copies?status=invalid", token=a, expected=422)
+    call(f"/books/{book}/status", "PATCH", {"is_active": False}, a)
+    assert call(f"/copies?status=inactive&id={copy}", token=a)[0]["status"] == "inactive"
+    assert call(f"/copies?book_id={book}&page=1", token=s)["total"] == 0
+    call(f"/books/{book}/status", "PATCH", {"is_active": True}, a)
 
     temporary = call("/books", "POST", book_data | {"isbn": f"D{tag}"}, a, 201)["id"]
     call(f"/books/{temporary}", "DELETE", token=a)

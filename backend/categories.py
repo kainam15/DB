@@ -3,21 +3,17 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
 
 from backend.auth import admin, current_user
-from backend.database import engine, rows, write
-from backend.schemas import Category, Id
+from backend.database import engine, list_rows, write
+from backend.schemas import DEFAULT_PAGE_SIZE, Category, Id, Page, PageSize
 
 
 router = APIRouter(prefix="/categories")
 
 
 @router.get("", name="categories")
-def list_categories(user=Depends(current_user)):
+def list_categories(page: Page | None = None, size: PageSize = DEFAULT_PAGE_SIZE, user=Depends(current_user)):
     with engine.connect() as conn:
-        return rows(conn, """
-            SELECT id, name
-            FROM categories
-            ORDER BY id
-        """)
+        return list_rows(conn, "id, name", "FROM categories", "id", {}, page, size)
 
 
 @router.post("", status_code=201, name="add_category")

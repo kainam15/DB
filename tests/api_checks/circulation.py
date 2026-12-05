@@ -24,11 +24,17 @@ def run():
     call("/reservations", "POST", body, s, 409)
     call(f"/reservations/{hold}/cancel", "POST", token=o, expected=404)
     assert [(row["id"], row["queue_position"]) for row in call("/reservations?status=waiting", token=o)] == [(second, 2)]
+    queue = call("/reservations?status=waiting&page=1&size=1", token=a)
+    assert queue["total"] == 2 and [row["queue_position"] for row in queue["items"]] == [2]
+    assert call("/reservations?status=waiting&page=2&size=1", token=a)["items"][0]["id"] == hold
+    visible = call("/reservations?status=waiting&page=1&size=1", token=o)
+    assert visible["total"] == 1 and visible["items"] == queue["items"]
     call(f"/books/{book}/status", "PATCH", {"is_active": False}, a, 409)
     call(f"/readers/{o_id}/status", "PATCH", {"is_active": False}, a, 409)
     conflict = call("/loans", "POST", {"user_id": o_id, "copy_id": copy}, a, 409)
     assert conflict["detail"] == "其他读者在预约队列中优先"
     loan = call("/loans", "POST", {"user_id": s_id, "copy_id": copy}, a, 201)["id"]
+    assert call(f"/copies?status=borrowed&id={copy}", token=a)[0]["active_loan_id"] == loan
     assert call("/reservations?status=fulfilled", token=s)[0]["id"] == hold
     assert call("/reservations?status=waiting", token=o)[0]["queue_position"] == 1
     call(f"/loans/{loan}/renew", "POST", token=o, expected=404)
@@ -47,6 +53,7 @@ def run():
     call(f"/copies/{copy}", "PUT", details | {"inventory_status": "retired"}, a, 409)
     call(f"/copies/{copy}", "PUT", details | {"inventory_status": "lost"}, a)
     assert call(f"/copies?book_id={book}", token=a)[0]["status"] == "lost"
+    assert call(f"/copies?status=borrowed&id={copy}", token=a) == []
     call(f"/books/{book}/status", "PATCH", {"is_active": False}, a)
     assert call(f"/books?q={tag}", token=s) == []
     call(f"/loans/{loan}/return", "POST", token=a)

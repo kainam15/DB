@@ -1,11 +1,11 @@
 <script setup>
 import { reactive, watch } from 'vue'
+import { useRequest } from '../../api.js'
+import RequestStatus from '../RequestStatus.vue'
 
-const props = defineProps({
-  api: Function, book: Object, categories: Array, busy: Boolean,
-  run: Function, reload: Function, updateStatus: Function,
-})
-const emit = defineEmits(['deleted'])
+const props = defineProps({ api: Function, book: Object, categories: Array })
+const emit = defineEmits(['deleted', 'status-changed'])
+const { state, run } = useRequest()
 const draft = reactive({})
 
 function resetBook() {
@@ -24,34 +24,33 @@ watch(() => props.categories, categories => {
 })
 
 function saveBook() {
-  return props.run(async () => {
+  return run(async () => {
     const id = props.book?.id
     await props.api(id ? `/books/${id}` : '/books', id ? 'PUT' : 'POST', draft)
     if (!id) resetBook()
-    await props.reload()
   }, '图书已保存')
 }
 
 function toggleBook() {
-  return props.run(async () => {
+  return run(async () => {
     const book = props.book
     const updated = await props.api(`/books/${book.id}/status`, 'PATCH', { is_active: !book.is_active })
-    await props.updateStatus(updated.is_active)
+    emit('status-changed', book.id, updated.is_active)
   }, '图书状态已更新')
 }
 
 function deleteBook() {
   if (!window.confirm(`删除《${draft.title}》？`)) return
-  return props.run(async () => {
-    await props.api(`/books/${props.book.id}`, 'DELETE')
-    emit('deleted')
-    await props.reload()
+  return run(async () => {
+    const id = props.book.id
+    await props.api(`/books/${id}`, 'DELETE')
+    emit('deleted', id)
   }, '图书已删除')
 }
 </script>
 
 <template>
-  <form class="panel" @submit.prevent="saveBook">
+  <form class="panel" :aria-busy="state.loading" @submit.prevent="saveBook">
     <h2>{{ book ? '编辑书目' : '添加书目' }}</h2>
     <label>ISBN<input v-model="draft.isbn" required maxlength="20"></label>
     <label>书名<input v-model="draft.title" required maxlength="200"></label>
@@ -62,11 +61,12 @@ function deleteBook() {
       <option v-for="row in categories" :key="row.id" :value="row.id">{{ row.name }}</option>
     </select></label>
     <div class="actions">
-      <button :disabled="busy || !draft.category_id">保存图书</button>
-      <button v-if="book" type="button" class="ghost" :disabled="busy" @click="toggleBook">
+      <button :disabled="state.loading || !draft.category_id">保存图书</button>
+      <button v-if="book" type="button" class="ghost" :disabled="state.loading" @click="toggleBook">
         {{ book.is_active ? '停用' : '启用' }}
       </button>
-      <button v-if="book" type="button" class="ghost danger" :disabled="busy" @click="deleteBook">删除</button>
+      <button v-if="book" type="button" class="ghost danger" :disabled="state.loading" @click="deleteBook">删除</button>
     </div>
+    <RequestStatus :state="state" />
   </form>
 </template>

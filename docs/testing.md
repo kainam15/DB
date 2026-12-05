@@ -43,7 +43,7 @@ npm --prefix frontend run build
 
 可加入 `--drivers` 运行 [ODBC 和 JDBC 实验](../tests/driver_experiments.md)。GitHub Actions 使用 Windows runner、固定 MySQL 8.0.46 和独立测试库，执行前端构建、恢复、驱动和千级 Benchmark。Windows runner 已切换至 MySQL 8.4，工作流单独准备项目所需的 8.0 版本。 [runner-images #14818](https://github.com/actions/runner-images/issues/14818)
 
-百万级数据测量使用 [性能报告](performance.md) 中的命令。
+标签页、GET 缓存和百万级图书检索的复现命令见[性能报告](performance.md)。
 
 ## 已启动演示库的 Smoke
 

@@ -1,31 +1,30 @@
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
-import { DEFAULT_PAGE_SIZE, displayDate, query, useRequest } from '../api.js'
+import { reactive, ref } from 'vue'
+import { displayDate } from '../api.js'
+import { usePagedList } from '../useGet.js'
 import PageNav from '../components/PageNav.vue'
 import RequestStatus from '../components/RequestStatus.vue'
 
 const props = defineProps({ api: Function })
-const { state, run } = useRequest()
-const result = ref({ page: 1, size: DEFAULT_PAGE_SIZE, total: 0, items: [] })
 const filters = reactive({ table: '', action: '', row_id: '' })
 const tables = {
   books: '图书', book_copies: '馆藏', categories: '分类', users: '账号',
   loans: '借阅', reservations: '预约', borrowing_rules: '借阅规则',
 }
 const actions = { insert: '新增', update: '修改', delete: '删除' }
-let applied = { ...filters }
+const applied = ref({ ...filters })
+const { result, state, page, refresh } = usePagedList(props.api, '/audit-logs', applied)
 
-async function load(page = 1, options = applied) {
-  result.value = await props.api(`/audit-logs?${query({ ...options, page })}`)
-  applied = options
+function search() {
+  page.value = 1
+  applied.value = { ...filters }
+  refresh()
 }
-
-onMounted(() => run(load))
 </script>
 
 <template>
-  <section :aria-busy="state.loading">
-    <form class="toolbar" @submit.prevent="run(() => load(1, { ...filters }))">
+  <section>
+    <form class="toolbar" @submit.prevent="search">
       <label>变更对象<select v-model="filters.table">
         <option value="">全部</option><option v-for="(label, key) in tables" :key="key" :value="key">{{ label }}</option>
       </select></label>
@@ -33,10 +32,10 @@ onMounted(() => run(load))
         <option value="">全部</option><option v-for="(label, key) in actions" :key="key" :value="key">{{ label }}</option>
       </select></label>
       <label>记录编号<input v-model.number="filters.row_id" type="number" min="1" max="2147483647"></label>
-      <button :disabled="state.loading">查询</button>
+      <button>查询</button>
     </form>
     <RequestStatus :state="state" />
-    <div class="table-wrap">
+    <div class="table-wrap" :aria-busy="state.loading">
       <table>
         <thead><tr><th>时间</th><th>对象</th><th>操作</th><th>操作者</th><th>数据快照</th></tr></thead>
         <tbody>
@@ -53,6 +52,6 @@ onMounted(() => run(load))
       </table>
     </div>
     <PageNav :page="result.page" :total="result.total" :next="result.page * result.size < result.total" :busy="state.loading"
-             @change="page => run(() => load(page))" />
+             @change="page = $event" />
   </section>
 </template>

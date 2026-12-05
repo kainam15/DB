@@ -15,6 +15,16 @@ def run():
     call("/books", token=token, expected=401)
     token = login(username, "updated-password")["token"]
     call(f"/readers/{reader}/status", "PATCH", {"is_active": False}, a)
+    result = call(f"/readers?q={tag}&page=1&size=1", token=a)
+    assert result == {"items": [{"id": reader, "username": username, "name": "读者新姓名", "is_active": 0}],
+                      "page": 1, "size": 1, "total": 1}
+    assert call(f"/readers?id={reader}&is_active=true&page=1&size=1&include_total=false", token=a) == {
+        "items": [], "page": 1, "size": 1, "next": False,
+    }
+    options = call("/readers?q=student&page=1&size=1&include_total=false", token=a)
+    assert options["next"] and len(options["items"]) == 1 and "total" not in options
+    assert call("/readers?q=%25", token=a) == []
+    call("/readers?page=1", token=login("student")["token"], expected=403)
     call("/books", token=token, expected=401)
     call("/login", "POST", {"username": username, "password": "updated-password"}, expected=401)
     call(f"/readers/{reader}/status", "PATCH", {"is_active": True}, a)
