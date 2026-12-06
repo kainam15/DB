@@ -1,4 +1,3 @@
-from contextlib import contextmanager
 import os
 from pathlib import Path
 import time
@@ -7,7 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import URL, create_engine, text
 from sqlalchemy.exc import DBAPIError
 
-from backend.errors import BUSINESS_ERRORS, RETRYABLE
+from backend.errors import RETRYABLE
 
 
 def database_url():
@@ -57,35 +56,18 @@ def retry_transaction(operation, *, attempts=3):
             time.sleep(0.025 * 2**attempt)
 
 
-@contextmanager
-def actor_context(conn, actor_id):
-    # 连接池会复用连接。清除审计触发器读到的操作者，避免串到下一次请求。
-    conn.execute(text("SET @library_actor_id=:actor_id"), {"actor_id": actor_id})
-    try:
-        yield
-    finally:
-        if not conn.invalidated:
-            conn.execute(text("SET @library_actor_id=NULL"))
-
-
-def write(actor_id, operation):
+def write(operation):
+    """每次尝试建立完整事务；业务与审计共同提交或回滚。"""
     def transaction():
-        with engine.begin() as conn, actor_context(conn, actor_id):
+        with engine.begin() as conn:
+            # 不允许热重载后的新代码对旧版数据库进行写入。
+            try:
+                ready = one(conn, "SELECT version FROM schema_migrations WHERE version = '005' AND applied_at IS NOT NULL FOR SHARE")
+            except DBAPIError as exc:
+                if exc.orig.args[0] not in (1142, 1143, 1146):
+                    raise
+                ready = None
+            if not ready:
+                raise HTTPException(503, "请重新启动系统以完成数据库版本升级")
             return operation(conn)
     return retry_transaction(transaction)
-
-
-def call_procedure(sql, params, actor_id):
-    def transaction():
-        # 流通过程自行开启、提交和回滚事务，每次重试重新取得连接。
-        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn, actor_context(conn, actor_id):
-            return one(conn, sql, params)
-
-    try:
-        return retry_transaction(transaction)
-    except DBAPIError as exc:
-        args = exc.orig.args
-        if len(args) >= 2 and args[0] == 1644 and args[1] in BUSINESS_ERRORS:
-            status, detail = BUSINESS_ERRORS[args[1]]
-            raise HTTPException(status, detail) from exc
-        raise

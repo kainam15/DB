@@ -1,6 +1,6 @@
 # 数据库错误与页面提示
 
-[errors.py](../backend/errors.py) 定义 MySQL 错误和存储过程业务码的 HTTP 映射。[database.py](../backend/database.py) 在重试写事务后把已知的 `SIGNAL SQLSTATE '45000'` 转成 HTTP 错误。[api.js](../frontend/src/api.js) 把 API 返回的字符串 `detail` 交给页面的 [RequestStatus.vue](../frontend/src/components/RequestStatus.vue)。
+[errors.py](../backend/errors.py) 定义 MySQL 错误和应用层业务码的 HTTP 映射。[circulation.py](../backend/services/circulation.py) 直接映射业务码；[database.py](../backend/database.py) 对可重试数据库异常重试完整事务。[api.js](../frontend/src/api.js) 把 API 返回的字符串 `detail` 交给页面的 [RequestStatus.vue](../frontend/src/components/RequestStatus.vue)。
 
 | MySQL 错误                                   | HTTP       | 页面提示                                                                    |
 |----------------------------------------------|------------|-----------------------------------------------------------------------------|
@@ -31,4 +31,4 @@
 
 FastAPI 表单或参数校验使用 422 和结构化 `detail`，页面显示「输入格式或范围有误，请检查表单」。访问已失效会话返回 401，并清除标签页中的会话。直接发起登录时，账号或密码错误也返回 401，登录页展示服务端的中文提示。网络连接错误可在同一会话重试。
 
-例如，续借显示「已达到续借上限」时，在浏览器开发者工具的 Network 面板查看 `POST /api/loans/{loan_id}/renew`。响应状态是 409，JSON 的 `detail` 对应业务码 `renew_limit`。可在过程的 `SIGNAL` 前查看续借次数和当前规则的比较。遇到相同 HTTP 状态的多个错误，结合请求路径和 `detail` 定位。[续借路由](../backend/loans.py) · [sp_renew.sql](../database/objects/procedures/sp_renew.sql)
+例如，续借显示「已达到续借上限」时，在浏览器开发者工具的 Network 面板查看 `POST /api/loans/{loan_id}/renew`。响应状态是 409，JSON 的 `detail` 对应业务码 `renew_limit`。可在流通服务的 `renew` 函数中查看续借次数和当前规则的比较。遇到相同 HTTP 状态的多个错误，结合请求路径和 `detail` 定位。[续借路由](../backend/loans.py) · [circulation.py](../backend/services/circulation.py)

@@ -2,11 +2,11 @@
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import text
 
 from backend.auth import admin, current_user
 from backend.books import lock_book
 from backend.database import engine, list_rows, one, write
+from backend.services.audit import change
 from backend.schemas import DEFAULT_PAGE_SIZE, Copy, CopyUpdate, Id, InventoryStatus, Page, PageSize, SearchTerm
 from backend.search import escape_like_pattern
 
@@ -43,12 +43,12 @@ def list_copies(book_id: Id | None = None, id: Id | None = None, status: CopySta
 def create_copy(data: Copy, user=Depends(admin)):
     def insert(conn):
         lock_book(conn, data.book_id)
-        result = conn.execute(text("""
+        result = change(conn, user["id"], "book_copies", "insert", """
             INSERT INTO book_copies (book_id, barcode, location)
             VALUES (:book_id, :barcode, :location)
-        """), data.model_dump())
+        """, data.model_dump())
         return {"id": result.lastrowid}
-    return write(user["id"], insert)
+    return write(insert)
 
 
 # 更新单册信息；报废不可逆，尚未归还的单册不能报废。
@@ -63,7 +63,7 @@ def update_copy(copy_id: Id, data: CopyUpdate, user=Depends(admin)):
         if copy is None:
             raise HTTPException(404, "馆藏不存在")
         lock_book(conn, copy["book_id"])
-        # 与借还过程保持书目 → 单册的锁序。加锁后读取单册的最新状态。
+        # 与借还服务保持书目 → 单册的锁序。加锁后读取单册的最新状态。
         copy = one(conn, """
             SELECT inventory_status
             FROM book_copies
@@ -81,10 +81,10 @@ def update_copy(copy_id: Id, data: CopyUpdate, user=Depends(admin)):
             """, {"id": copy_id})
             if active["active_loan_id"] is not None:
                 raise HTTPException(409, "请先归还借阅中的馆藏")
-        conn.execute(text("""
+        change(conn, user["id"], "book_copies", "update", """
             UPDATE book_copies
             SET barcode = :barcode, location = :location, inventory_status = :inventory_status
             WHERE id = :id
-        """), data.model_dump(mode="json") | {"id": copy_id})
+        """, data.model_dump(mode="json") | {"id": copy_id}, copy_id)
         return {"id": copy_id}
-    return write(user["id"], update)
+    return write(update)

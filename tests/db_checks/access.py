@@ -7,7 +7,10 @@ def privileges(instance):
     with instance.app() as conn, conn.cursor() as cur:
         cur.execute("SELECT status,overdue_days FROM v_loan_details WHERE id=1")
         assert cur.fetchone() == ("returned", 2)
-        for sql in ("CREATE TABLE unauthorized (id INT)", "SELECT * FROM loans", "DELETE FROM audit_logs",
+        cur.execute("SELECT COUNT(*) FROM loans")
+        assert cur.fetchone()[0] >= 1
+        for sql in ("CREATE TABLE unauthorized (id INT)", "DELETE FROM loans", "DELETE FROM audit_logs",
+                    "UPDATE audit_logs SET actor_id=NULL", "UPDATE loans SET user_id=1", "DELETE FROM reservations",
                     "INSERT INTO users(username,name,password_hash,role) VALUES ('x','x','x','admin')"):
             try:
                 cur.execute(sql)

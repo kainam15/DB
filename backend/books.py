@@ -2,10 +2,10 @@
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import text
 
 from backend.auth import admin, current_user
 from backend.database import engine, one, rows, write
+from backend.services.audit import change
 from backend.schemas import DEFAULT_PAGE_SIZE, ActiveStatus, Book, Id, Page, PageSize, SearchTerm
 from backend.search import build_book_search_query
 
@@ -58,12 +58,12 @@ def list_books(q: SearchTerm = "", match: SearchMode = "contains",
 @router.post("", status_code=201, name="add_book")
 def create_book(data: Book, user=Depends(admin)):
     def insert(conn):
-        result = conn.execute(text("""
+        result = change(conn, user["id"], "books", "insert", """
             INSERT INTO books (isbn, title, author, publisher, category_id)
             VALUES (:isbn, :title, :author, :publisher, :category_id)
-        """), data.model_dump())
+        """, data.model_dump())
         return {"id": result.lastrowid}
-    return write(user["id"], insert)
+    return write(insert)
 
 
 # FOR UPDATE 锁定书目行，供同一事务中的修改操作使用。
@@ -83,32 +83,31 @@ def lock_book(conn, book_id):
 def update_book(book_id: Id, data: Book, user=Depends(admin)):
     def update(conn):
         lock_book(conn, book_id)
-        conn.execute(text("""
+        change(conn, user["id"], "books", "update", """
             UPDATE books
             SET isbn = :isbn, title = :title, author = :author,
                 publisher = :publisher, category_id = :category_id
             WHERE id = :id
-        """), data.model_dump() | {"id": book_id})
+        """, data.model_dump() | {"id": book_id}, book_id)
         return {"id": book_id}
-    return write(user["id"], update)
+    return write(update)
 
 
 @router.patch("/{book_id}/status")
 def set_book_status(book_id: Id, data: ActiveStatus, user=Depends(admin)):
     def update(conn):
-        # 预约过程也先锁书目。停用检查和状态更新必须在同一事务中完成。
+        # 预约服务也先锁书目。停用检查和状态更新必须在同一事务中完成。
         lock_book(conn, book_id)
         if not data.is_active and one(conn, """
             SELECT id
             FROM reservations
             WHERE book_id = :id AND status = 'waiting'
-            LIMIT 1
+            LIMIT 1 FOR UPDATE
         """, {"id": book_id}):
             raise HTTPException(409, "请先处理该图书的待处理预约")
-        conn.execute(text("UPDATE books SET is_active = :active WHERE id = :id"),
-                     {"active": data.is_active, "id": book_id})
+        change(conn, user["id"], "books", "update", "UPDATE books SET is_active = :active WHERE id = :id", {"active": data.is_active, "id": book_id}, book_id)
         return {"is_active": data.is_active}
-    return write(user["id"], update)
+    return write(update)
 
 
 # 删除仍受数据库外键约束，不能随意删除已被引用的记录。
@@ -116,6 +115,6 @@ def set_book_status(book_id: Id, data: ActiveStatus, user=Depends(admin)):
 def delete_book(book_id: Id, user=Depends(admin)):
     def delete(conn):
         lock_book(conn, book_id)
-        conn.execute(text("DELETE FROM books WHERE id = :id"), {"id": book_id})
+        change(conn, user["id"], "books", "delete", "DELETE FROM books WHERE id = :id", {"id": book_id}, book_id)
         return {"id": book_id}
-    return write(user["id"], delete)
+    return write(delete)

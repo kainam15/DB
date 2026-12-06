@@ -8,7 +8,7 @@ INTEGRITY_ERRORS = {
     1451: "记录已有馆藏、书目或历史引用，无法删除",
     1452: "关联记录不存在",
 }
-# 键对应存储过程的 SIGNAL MESSAGE_TEXT，值为 HTTP 状态码及中文提示。
+# 键对应应用层业务错误码，值为 HTTP 状态码及中文提示。
 BUSINESS_ERRORS = {
     "reader_unavailable": (404, "读者不存在或已停用"),
     "copy_missing": (404, "馆藏不存在"),

@@ -9,7 +9,7 @@ SELECT l.id, l.user_id, c.book_id, l.copy_id, u.name AS reader, c.barcode, b.tit
            WHEN l.due_at < CURRENT_TIMESTAMP THEN 'overdue'
            ELSE 'borrowed'
        END AS status,
-       fn_overdue_days(l.due_at, COALESCE(l.returned_at, CURRENT_TIMESTAMP)) AS overdue_days
+       (GREATEST(0, TIMESTAMPDIFF(SECOND, l.due_at, COALESCE(l.returned_at, CURRENT_TIMESTAMP))) + 86399) DIV 86400 AS overdue_days
 FROM loans l
 JOIN users u ON u.id = l.user_id
 JOIN book_copies c ON c.id = l.copy_id

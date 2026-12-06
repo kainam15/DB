@@ -1,11 +1,12 @@
-# 借阅模块：查询记录；借出、归还、续借交由 MySQL 存储过程执行。
+# 借阅模块：查询记录；写操作委托应用层流通服务。
 from datetime import date, datetime, time
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 
 from backend.auth import admin, current_user
-from backend.database import call_procedure, engine, one, rows
+from backend.database import engine, one, rows
+from backend.services import circulation
 from backend.schemas import DEFAULT_PAGE_SIZE, Borrow, Id, Page, PageSize, SearchTerm
 from backend.search import escape_like_pattern
 
@@ -63,20 +64,19 @@ def list_loans(status: LoanStatus | None = None, q: SearchTerm = "", user_id: Id
     return {"items": items, "total": total, "page": page, "size": size}
 
 
-# 管理员办理借出，额度与预约优先权由 sp_borrow 检查。
+# 管理员办理借出；流通服务检查额度和预约优先权。
 @router.post("", status_code=201, name="borrow")
 def borrow_copy(data: Borrow, user=Depends(admin)):
-    return call_procedure("CALL sp_borrow(:user_id, :copy_id)", data.model_dump(), user["id"])
+    return circulation.borrow(data.user_id, data.copy_id, user["id"])
 
 
-# 管理员归还图书，由 sp_return 修改实还时间并释放在借占位。
+# 管理员归还图书，由流通服务修改实还时间并释放在借占位。
 @router.post("/{loan_id}/return", name="return_book")
 def return_loan(loan_id: Id, user=Depends(admin)):
-    return call_procedure("CALL sp_return(:id)", {"id": loan_id}, user["id"])
+    return circulation.return_book(loan_id, user["id"])
 
 
-# 续借由 sp_renew 检查记录归属、逾期、次数及预约限制。
+# 流通服务检查记录归属、逾期、次数及预约限制。
 @router.post("/{loan_id}/renew")
 def renew_loan(loan_id: Id, user=Depends(current_user)):
-    params = {"id": loan_id, "actor": user["id"], "admin": user["role"] == "admin"}
-    return call_procedure("CALL sp_renew(:id, :actor, :admin)", params, user["id"])
+    return circulation.renew(loan_id, user["id"], user["role"] == "admin")

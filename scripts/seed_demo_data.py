@@ -6,6 +6,7 @@ import random
 from uuid import uuid4
 
 from scripts.local import DATA, PASSWORD
+from scripts.maintenance_audit import audit_insert_rows, audit_publisher_update
 from scripts.mysql_local import check_instance, connect
 
 TARGETS = {
@@ -41,11 +42,15 @@ def select(cur, sql, args=None):
 
 
 def seed(conn, targets=TARGETS):
-    """一次事务补齐目标；失败时整体回滚，所有约束和触发器保持启用。"""
+    """一次事务补齐目标；失败时整体回滚，所有约束保持启用，显式写入本批审计。"""
     rng = random.Random(20261205)
     token = uuid4().hex[:8]
     try:
         with conn.cursor() as cur:
+            cur.execute("SELECT applied_at FROM schema_migrations WHERE version='005'")
+            version = cur.fetchone()
+            if not version or version[0] is None:
+                raise RuntimeError("请先完成数据库版本 005 升级。")
             before = counts(cur)
             need = {t: max(0, targets[t] - before[t]) for t in targets}
             cur.execute("SELECT CURRENT_TIMESTAMP")
@@ -58,6 +63,8 @@ def seed(conn, targets=TARGETS):
             extra_names = extras[:need["categories"]]
             extra_names += [f"测试分类-{token}-{i}" for i in range(need["categories"] - len(extra_names))]
             batch(cur, "INSERT INTO categories(name) VALUES (%s)", [(n,) for n in extra_names])
+            if extra_names:
+                audit_insert_rows(cur, "categories", "name IN (" + ", ".join(["%s"] * len(extra_names)) + ")", extra_names)
             cats = select(cur, "SELECT id,name FROM categories ORDER BY id")
             books = []
             for i in range(need["books"]):
@@ -67,17 +74,24 @@ def seed(conn, targets=TARGETS):
                 books.append((f"T{token}{i:07d}", title, author, "模拟图书出版社", cat_id))
             batch(cur, "INSERT INTO books(isbn,title,author,publisher,category_id) VALUES (%s,%s,%s,%s,%s)", books)
             book_ids = [r[0] for r in select(cur, "SELECT id FROM books WHERE isbn LIKE %s ORDER BY id", (f"T{token}%",))]
+            if books:
+                audit_insert_rows(cur, "books", "isbn LIKE %s", (f"T{token}%",))
             if need["book_copies"] and not book_ids:
                 raise ValueError("没有本批新书可关联馆藏副本；为保护现有数据已停止。")
             copies = [(book_ids[i % len(book_ids)], f"T{token}-{i:07d}", f"{chr(65+i%8)}-{i%60+1:02d}")
                       for i in range(need["book_copies"])]
             batch(cur, "INSERT INTO book_copies(book_id,barcode,location) VALUES (%s,%s,%s)", copies)
             copy_rows = select(cur, "SELECT id,book_id FROM book_copies WHERE barcode LIKE %s ORDER BY id", (f"T{token}-%",))
+            if copies:
+                audit_insert_rows(cur, "book_copies", "barcode LIKE %s", (f"T{token}-%",))
             users = [(f"test_{token}_{i:06d}", rng.choice(SURNAMES) + rng.choice(GIVEN), "!", "reader")
                      for i in range(need["users"])]
             # 模拟账户仅供数据测试，使用无法通过密码验证的标记。
             batch(cur, "INSERT INTO users(username,name,password_hash,role) VALUES (%s,%s,%s,%s)", users)
-            user_ids = [r[0] for r in select(cur, "SELECT id FROM users WHERE username LIKE %s ORDER BY id", (f"test_{token}_%",))]
+            user_prefix = f"test!_{token}!_%"
+            user_ids = [r[0] for r in select(cur, "SELECT id FROM users WHERE username LIKE %s ESCAPE '!' ORDER BY id", (user_prefix,))]
+            if users:
+                audit_insert_rows(cur, "users", "username LIKE %s ESCAPE '!'", (user_prefix,))
             if (need["loans"] or need["reservations"]) and (not user_ids or not copy_rows):
                 raise ValueError("缺少本批新读者或馆藏；不向原有读者或馆藏写入模拟流通记录。")
             rng.shuffle(user_ids)
@@ -125,14 +139,18 @@ def seed(conn, targets=TARGETS):
                     reservations.append((user,book,created,None if waiting else created+timedelta(hours=2),
                                          "waiting" if waiting else "cancelled"))
             batch(cur, "INSERT INTO reservations(user_id,book_id,created_at,closed_at,status) VALUES (%s,%s,%s,%s,%s)", reservations)
-            # 审计由真实 INSERT/UPDATE 触发；只更新本批新书的出版社补足日志。
+            # 仅记录本批新读者的真实流通数据；历史审计及其他读者数据不动。
+            for table, records in (("loans", loans), ("reservations", reservations)):
+                if records:
+                    audit_insert_rows(cur, table, "user_id IN (SELECT id FROM users WHERE username LIKE %s ESCAPE '!')", (user_prefix,))
+            # 只更新本批新书的出版社补足日志，审计与更新同一事务。
             current = counts(cur)
             gap = max(0, targets["audit_logs"]-current["audit_logs"])
             if gap and book_ids:
                 for offset in range(0, gap, len(book_ids)):
                     ids = book_ids[:min(len(book_ids), gap-offset)]
-                    batch(cur, "UPDATE books SET publisher=%s WHERE id=%s",
-                          [(f"模拟出版社-{offset//len(book_ids)+1}", book_id) for book_id in ids])
+                    for start in range(0, len(ids), 1000):
+                        audit_publisher_update(cur, ids[start:start + 1000], f"模拟出版社-{offset//len(book_ids)+1}")
             after = counts(cur)
             for table in targets:
                 expected = max(before[table], targets[table])
@@ -141,8 +159,8 @@ def seed(conn, targets=TARGETS):
             # 校验本批未归还记录与活跃读者的借阅上限。
             cur.execute("""SELECT COUNT(*) FROM (
                 SELECT l.user_id FROM loans l JOIN users u ON u.id=l.user_id
-                WHERE u.username LIKE %s AND l.returned_at IS NULL
-                GROUP BY l.user_id HAVING COUNT(*)>%s) AS violations""", (f"test_{token}_%",max_books))
+                WHERE u.username LIKE %s ESCAPE '!' AND l.returned_at IS NULL
+                GROUP BY l.user_id HAVING COUNT(*)>%s) AS violations""", (user_prefix,max_books))
             if cur.fetchone()[0]:
                 raise RuntimeError("模拟读者超出借阅上限")
         conn.commit()

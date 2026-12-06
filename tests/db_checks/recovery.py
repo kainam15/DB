@@ -1,5 +1,6 @@
 from scripts.backup import archive, coordinate, restore, snapshot
 from scripts.disposable_db import isolated
+from . import application_services
 
 
 def recovery(instance):
@@ -36,6 +37,6 @@ def recovery(instance):
         with restored.app() as conn, conn.cursor() as cur:
             cur.execute("SELECT COUNT(*) FROM v_current_loans")
             assert cur.fetchone()[0] == 0
-            cur.execute("CALL sp_borrow(2,1)")
-            assert cur.fetchone()[0] > 0
-    print("PASS: complete logical restore, multi-file PITR, data equality, restored routines/views")
+        with application_services(restored) as service:
+            assert service.borrow(2, 1, 1)["id"] > 0
+    print("PASS: complete logical restore, multi-file PITR, data equality, restored data and application service")

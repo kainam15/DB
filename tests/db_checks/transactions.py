@@ -4,7 +4,7 @@ from threading import Barrier
 from sqlalchemy import URL, create_engine
 from sqlalchemy.exc import DBAPIError
 
-from . import expect_mysql
+from . import expect_mysql, application_services
 
 
 def run(instance):
@@ -13,18 +13,22 @@ def run(instance):
 
 
 def rollback(instance):
-    with instance.root() as conn, conn.cursor() as cur:
-        cur.execute("CALL sp_reserve(1,2)")
-        reservation = cur.fetchone()[0]
+    with application_services(instance) as service, instance.root() as conn, conn.cursor() as cur:
+        reservation = service.reserve(1, 2)["id"]
         cur.execute("SELECT COUNT(*) FROM loans")
         loans = cur.fetchone()[0]
         cur.execute("SELECT COUNT(*) FROM audit_logs")
         audit = cur.fetchone()[0]
+        # 测试专用故障注入：在借阅和其审计已写入后，让预约兑现失败。
         cur.execute("""CREATE TRIGGER test_fail_fulfill BEFORE UPDATE ON reservations FOR EACH ROW
             SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='test_rollback_after_loan_insert'""")
         try:
-            with instance.app() as app, app.cursor() as app_cur:
-                expect_mysql(app_cur, "CALL sp_borrow(2,1)", 1644)
+            try:
+                service.borrow(2, 1, 1)
+            except DBAPIError as exc:
+                assert exc.orig.args[0] == 1644
+            else:
+                raise AssertionError("Injected failure was ignored")
             cur.execute("SELECT COUNT(*) FROM loans")
             assert cur.fetchone()[0] == loans
             cur.execute("SELECT COUNT(*) FROM audit_logs")
@@ -33,9 +37,8 @@ def rollback(instance):
             assert cur.fetchone()[0] == "waiting"
         finally:
             cur.execute("DROP TRIGGER test_fail_fulfill")
-        cur.execute("CALL sp_cancel_reservation(%s,2,FALSE)", (reservation,))
-    print("PASS: injected failure rolls back the loan, audit and hold together")
-
+        service.cancel(reservation, 2, False)
+    print("PASS: injected failure rolls back application loan, audit and hold together")
 
 def lock_checks(instance):
     from backend.database import retry_transaction

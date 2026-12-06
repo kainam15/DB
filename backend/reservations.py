@@ -1,10 +1,11 @@
-# 预约模块：查看预约队列、创建预约、取消预约；写操作由存储过程负责。
+# 预约模块：查看预约队列；写操作由应用层流通服务负责。
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 
 from backend.auth import current_user
-from backend.database import call_procedure, engine, one, rows
+from backend.database import engine, one, rows
+from backend.services import circulation
 from backend.schemas import DEFAULT_PAGE_SIZE, Id, Page, PageSize, Reserve
 
 
@@ -53,16 +54,15 @@ def list_reservations(status: ReservationStatus | None = None, page: Page | None
     return {"items": items, "total": total, "page": page, "size": size}
 
 
-# 读者按书目预约（不是按单册）；sp_reserve 检查馆藏及重复预约。
+# 读者按书目预约（不是按单册）；流通服务检查馆藏及重复预约。
 @router.post("", status_code=201, name="reserve")
 def create_reservation(data: Reserve, user=Depends(current_user)):
     if user["role"] != "reader":
         raise HTTPException(403, "请使用读者账号预约")
-    return call_procedure("CALL sp_reserve(:book, :reader)", {"book": data.book_id, "reader": user["id"]}, user["id"])
+    return circulation.reserve(data.book_id, user["id"])
 
 
-# 将记录编号、操作者及管理员标志传给过程，由其验证归属和状态。
+# 将记录编号、操作者及管理员标志传给服务，由其验证归属和状态。
 @router.post("/{reservation_id}/cancel")
 def cancel_reservation(reservation_id: Id, user=Depends(current_user)):
-    params = {"id": reservation_id, "actor": user["id"], "admin": user["role"] == "admin"}
-    return call_procedure("CALL sp_cancel_reservation(:id, :actor, :admin)", params, user["id"])
+    return circulation.cancel(reservation_id, user["id"], user["role"] == "admin")

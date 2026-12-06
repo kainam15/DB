@@ -1,9 +1,9 @@
 # 借阅规则：读取和修改 borrowing_rules 表中的唯一规则记录（id=1）。
 from fastapi import APIRouter, Depends
-from sqlalchemy import text
 
 from backend.auth import admin, current_user
 from backend.database import engine, one, write
+from backend.services.audit import change
 from backend.schemas import Rules
 
 
@@ -25,11 +25,11 @@ def get_borrowing_rules(user=Depends(current_user)):
 @router.put("", name="update_rules")
 def update_borrowing_rules(data: Rules, user=Depends(admin)):
     def update(conn):
-        conn.execute(text("""
+        change(conn, user["id"], "borrowing_rules", "update", """
             UPDATE borrowing_rules
             SET max_books = :max_books, loan_days = :loan_days,
                 max_renewals = COALESCE(:max_renewals, max_renewals)
             WHERE id = 1
-        """), data.model_dump())
+        """, data.model_dump(), 1)
         return one(conn, SELECT_RULES)
-    return write(user["id"], update)
+    return write(update)
