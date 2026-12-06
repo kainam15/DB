@@ -26,7 +26,6 @@ const pages = {
   books: ['图书检索', BooksPage],
   loans: ['借阅记录', LoansPage],
   reservations: ['预约记录', ReservationsPage],
-  borrow: ['办理借还', LoansPage],
   catalog: ['图书与馆藏', CatalogPage],
   readers: ['读者账号', ReadersPage],
   rules: ['借阅规则', RulesPage],
@@ -34,6 +33,10 @@ const pages = {
   audit: ['审计日志', AuditPage],
 }
 const menu = computed(() => isAdmin.value ? Object.keys(pages) : ['books', 'loans', 'reservations'])
+
+function pageTitle(key) {
+  return key === 'loans' && isAdmin.value ? '借阅管理' : pages[key][0]
+}
 
 // 同一浏览器标签页刷新时，从 sessionStorage 恢复登录状态。
 function readSession() {
@@ -73,7 +76,7 @@ function signedIn(value) {
       <nav aria-label="功能菜单">
         <button v-for="key in menu" :key="key" :class="{ selected: tab === key }"
                 :aria-current="tab === key ? 'page' : undefined" @click="tab = key">
-          {{ pages[key][0] }}
+          {{ pageTitle(key) }}
         </button>
       </nav>
       <div class="account">
@@ -83,9 +86,9 @@ function signedIn(value) {
       </div>
     </aside>
     <main>
-      <header><h1>{{ pages[tab][0] }}</h1></header>
+      <header><h1>{{ pageTitle(tab) }}</h1></header>
       <KeepAlive>
-        <component :is="pages[tab][1]" :key="tab" :api="api" :is-admin="isAdmin" :circulation="tab === 'borrow'" />
+        <component :is="pages[tab][1]" :key="tab" :api="api" :is-admin="isAdmin" />
       </KeepAlive>
     </main>
   </div>

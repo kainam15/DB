@@ -8,24 +8,35 @@ import RequestStatus from '../components/RequestStatus.vue'
 import SearchPicker from '../components/SearchPicker.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 
-// 同一组件分别缓存借阅记录和办理借还的筛选与表单。
-const props = defineProps({ api: Function, isAdmin: Boolean, circulation: Boolean })
+// 管理员在同一页面办理借还和查询记录；读者仅查看自己的借阅及续借。
+const props = defineProps({ api: Function, isAdmin: Boolean })
+const borrowOpen = ref(false)
+const statuses = [
+  { value: '', label: '全部记录' }, { value: 'current', label: '未归还' },
+  { value: 'borrowed', label: '借阅中' }, { value: 'overdue', label: '已逾期' },
+  { value: 'returned', label: '已归还' },
+]
 const { state: borrowState, run: runBorrow } = useRequest()
 const { state: loanState, run: runLoan } = useRequest()
 const borrowReader = ref(null)
 const borrowCopy = ref(null)
 const filterReader = ref(null)
 const filters = reactive({
-  status: props.circulation ? 'current' : '', q: '', borrowed_from: '', borrowed_through: '', sort: 'id', order: 'desc',
+  status: '', q: '', borrowed_from: '', borrowed_through: '', sort: 'id', order: 'desc',
 })
 const applied = ref({ ...filters })
 const { result, state: listState, page, refresh } = usePagedList(props.api, '/loans', applied)
-const { data: rules, state: ruleState } = useGet(props.api, () => props.circulation ? '/rules' : null)
+const { data: rules, state: ruleState } = useGet(props.api, () => props.isAdmin ? '/rules' : null)
 
 function search() {
   page.value = 1
   applied.value = { ...filters, q: filters.q.trim(), user_id: filterReader.value?.id }
   refresh()
+}
+
+function selectStatus(status) {
+  filters.status = status
+  search()
 }
 
 function readerLabel(row) {
@@ -52,21 +63,29 @@ function changeLoan(id, action, message) {
 
 <template>
   <section>
-    <RequestStatus :state="borrowState" />
-    <form v-if="circulation" class="panel toolbar" :aria-busy="borrowState.loading" @submit.prevent="lend">
+    <div v-if="isAdmin" class="borrow-toolbar">
+      <button type="button" :class="{ ghost: borrowOpen }" :aria-expanded="borrowOpen"
+              aria-controls="borrow-form" :disabled="borrowState.loading" @click="borrowOpen = !borrowOpen">
+        {{ borrowOpen ? '收起借阅表单' : '办理借阅 ＋' }}
+      </button>
+    </div>
+    <RequestStatus v-if="isAdmin" :state="borrowState" />
+    <form v-if="isAdmin" v-show="borrowOpen" id="borrow-form" class="panel toolbar filters"
+          :aria-busy="borrowState.loading" @submit.prevent="lend">
       <SearchPicker v-model="borrowReader" :api="api" path="/readers" label="借书读者" :format="readerLabel"
                     :filters="{ is_active: true }" :disabled="borrowState.loading" />
       <SearchPicker v-model="borrowCopy" :api="api" path="/copies" label="在架馆藏" :format="copyLabel"
                     :filters="{ status: 'available' }" :disabled="borrowState.loading" />
       <button :disabled="borrowState.loading || !borrowReader || !borrowCopy">办理借书</button>
     </form>
-    <RequestStatus v-if="circulation" :state="ruleState" />
+    <RequestStatus v-if="isAdmin" :state="ruleState" />
     <p v-if="rules" class="muted">每人最多借 {{ rules.max_books }} 本，借期 {{ rules.loan_days }} 天。预约按排队顺序办理。</p>
+    <div class="loan-statuses" role="group" aria-label="借阅状态筛选">
+      <button v-for="status in statuses" :key="status.value" type="button"
+              :aria-pressed="applied.status === status.value"
+              @click="selectStatus(status.value)">{{ status.label }}</button>
+    </div>
     <form class="toolbar filters" @submit.prevent="search">
-      <label>状态<select v-model="filters.status">
-        <option value="">全部</option><option value="current">未归还</option><option value="borrowed">借出</option>
-        <option value="overdue">逾期</option><option value="returned">已归还</option>
-      </select></label>
       <SearchPicker v-if="isAdmin" v-model="filterReader" :api="api" path="/readers" label="筛选读者"
                     :format="readerLabel" placeholder="全部" />
       <label>关键词<input v-model="filters.q" :maxlength="SEARCH_MAX_LENGTH" placeholder="书名、馆藏编号或读者"></label>
@@ -105,3 +124,11 @@ function changeLoan(id, action, message) {
              @change="page = $event" />
   </section>
 </template>
+
+<style scoped>
+.borrow-toolbar { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.loan-statuses { display: flex; flex-wrap: wrap; gap: 4px; margin: 16px 0; border-bottom: 1px solid #e0e0e0; }
+.loan-statuses button { background: transparent; color: #525252; border-bottom: 3px solid transparent; }
+.loan-statuses button:hover { background: #e8e8e8; color: #161616; }
+.loan-statuses button[aria-pressed="true"] { border-bottom-color: #0f62fe; color: #0f62fe; font-weight: 600; }
+</style>
