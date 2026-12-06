@@ -1,4 +1,4 @@
-# 答辩代码地图
+# 代码地图
 
 从页面动作找到 API、SQL 对象和隔离测试。API 路径统一加 `/api` 前缀。`tests/run.py --suite <名称>` 在独立 MySQL 实例运行下表对应范围，完整命令见[测试与验收](testing.md)。
 
